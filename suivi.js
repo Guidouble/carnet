@@ -73,8 +73,8 @@ function buildWA(st){
           const q=sr.Qualified?"Q":"";
           if(r.Time||irm){const row={eventid:eid,swimtime:r.Time||"",place:+(sr.Rank||0)||0,agegroupid:1,splits:sp,heatinfo:heat,lane:r.Lane,qualcode:q,reactiontime:r.RT||"",status:irm?(/DSQ/i.test(irm)?"2":/DNF/i.test(irm)?"4":"3"):"",commentdsq:irm&&!/DNS/i.test(irm)?irm:""};
             f.results.push(row);rows.push({athleteid:aid,place:row.place,swimtime:row.swimtime,nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:q,status:row.status})}
-          else{const last=Object.entries(sp).sort((a,b)=>b[0]-a[0])[0],live=last?`${last[0]} m ${last[1]}`:"";f.entries.push({eventid:eid,heatinfo:heat,lane:r.Lane,live});
-            rows.push({athleteid:aid,place:0,swimtime:"",nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:"",status:"",live,lk:last?-last[0]*1e6+(cs(last[1])||0):1e12+(+r.Lane||0)})}}}
+          else{const last=Object.entries(sp).sort((a,b)=>b[0]-a[0])[0],live=last?`${last[0]} m ${last[1]}`:"";const lk=last?-last[0]*1e6+(cs(last[1])||0):1e12+(+r.Lane||0);f.entries.push({eventid:eid,heatinfo:heat,lane:r.Lane,live,lk});
+            rows.push({athleteid:aid,place:0,swimtime:"",nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:"",status:"",live,lk})}}}
       /* Épreuve classée au temps sans récapitulatif : rang calculé sur toutes les séries. */
       if(!p.sum&&p.units.length>1){const ok=rows.filter(x=>!x.status&&cs(x.swimtime)!=null).sort((a,b)=>cs(a.swimtime)-cs(b.swimtime));ok.forEach((x,i)=>{x.place=i+1;const fr=st.ath[x.athleteid].results.find(y=>y.eventid===eid);if(fr)fr.place=i+1})}
       st.res[eid]={status:off?5:started?3:0,agegroups:[{id:1,name:"",results:rows}]};n++}}
@@ -133,20 +133,26 @@ async function loadMeet(id){const st=stOf(id);if(st.main)return st;
   const cnt={};for(const a of st.athletes)if(isMine(a))cnt[a.clubid]=(cnt[a.clubid]||0)+1;
   st.myClub=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;return st}
 const clubName=(st,id)=>{const c=st.clubs[String(id)];return c?(c.name||c.shortname||c.code||""):""};
+/* Clubs (swimrankings) ou pays (international) choisis dans « Clubs / Pays » : plusieurs à la fois. */
+const clubsOf=st=>ls.get("sv-clubs-"+(st.wa?"wa":st.id),[]);
+const setClubs=(st,a)=>ls.set("sv-clubs-"+(st.wa?"wa":st.id),a);
 function selected(st){
   if(F.mode==="fav")return st.athletes.filter(isFav);
-  const cid=F.mode==="club"?st.myClub:F.club;return cid?st.athletes.filter(a=>String(a.clubid)===String(cid)):[]}
+  if(F.mode==="all")return st.wa?st.athletes:[];
+  if(F.mode==="club")return st.myClub?st.athletes.filter(a=>String(a.clubid)===String(st.myClub)):[];
+  const set=new Set(clubsOf(st).map(String));return st.athletes.filter(a=>set.has(String(a.clubid)))}
 const liveNow=st=>st&&st.main&&+st.main.status!==5&&today()>=st.main.startdate&&today()<=(st.main.enddate||st.main.startdate);
 async function refresh(force){
   const id=F.meet;if(!id||F.busy)return;F.busy=true;const st=stOf(id);
   try{if(id.startsWith("wa:")){await refreshWA(st,force);st.lastOk=Date.now();st.err=null;F.busy=false;render();return}
     await loadMeet(id);
     const lh=await SRC.file(id,"lastHeat").catch(()=>null);st.main=await SRC.file(id,"main").catch(()=>st.main);
-    const stamp=[st.main.lastupdate,lh&&lh.lastupdate,F.mode,F.club].join("|");
+    const stamp=[st.main.lastupdate,lh&&lh.lastupdate,F.mode,clubsOf(st).join(","),F.mode==="all"?F.day:""].join("|");
     if(force||stamp!==st.stamp){
       const list=selected(st),fs=await pool(list,6,a=>SRC.file(id,"athletes/"+a.id));list.forEach((a,i)=>{if(fs[i])st.ath[a.id]=fs[i]});
       const ev=new Set();for(const a of list){const f=st.ath[a.id];if(f)for(const r of f.results||[])ev.add(String(r.eventid))}
       for(const e of F.rank)if(e.startsWith(id+"|"))ev.add(e.split("|")[1]);
+      if(F.mode==="all"){const d=F.day||today();for(const[e,x]of Object.entries(st.events||{}))if(x&&typeof x==="object"&&!x.isrelay&&x.date===d)ev.add(String(e))}
       const td=today(),need=[...ev].filter(e=>force||!st.res[e]||+st.res[e].status!==5||(st.events[e]&&st.events[e].date===td));
       const rr=await pool(need,6,e=>SRC.file(id,"results/"+e));need.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
       st.stamp=stamp}
@@ -196,7 +202,7 @@ function rowHtml(st,it){
         <div class="lg2 muted">${[r.entrytime&&t!=null?"vs inscription "+gap(t-cs(r.entrytime)):"",r.pbest&&cs(r.pbest.swimtime)&&t!=null?"vs record perso "+gap(t-cs(r.pbest.swimtime)):"",r.reactiontime?"réaction "+h(String(r.reactiontime).replace(",",".").replace(/^\+/,"")):"",lead?(place===1?"2e : ":"1er : ")+h(lead.nametext||"")+" "+h(lead.swimtime||""):""].filter(Boolean).join(" · ")}</div>
         ${r.commentdsq?`<div class="lg2" style="color:var(--lane)">${h(r.commentdsq)}</div>`:""}</div>`}
   }else right=en&&en.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(en.live)}</small>`:`<span class="muted">${en&&en.entrytime?"insc. "+h(en.entrytime):"à venir"}</span>`;
-  return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b>${badges}<small>${h([F.mode==="fav"?club:"",where].filter(Boolean).join(" · "))}</small></div><div class="svres">${right}</div></div>${det}`}
+  return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b>${badges}<small>${h([F.mode!=="club"?club:"",where].filter(Boolean).join(" · "))}</small></div><div class="svres">${right}</div></div>${det}`}
 function rankHtml(st,eid){
   const R=st.res[eid];if(!R)return`<div class="svdet muted">Chargement du classement…</div>`;
   return(R.agegroups||[]).map(g=>{const ok=okRows(g),w=ok[0]?cs(ok[0].swimtime):null,rows=(g.results||[]).slice().sort((a,b)=>(+a.place>0?+a.place:999)-(+b.place>0?+b.place:999)||(a.lk??0)-(b.lk??0));
@@ -214,8 +220,8 @@ function head(st){
   const waOpts=(F.waList||[]).map(c=>`<option value="wa:${h(c.id)}"${String(F.meet)==="wa:"+c.id?" selected":""}>${h(c.officialName)} · ${h((c.location||{}).city||"")} · ${dshort(String(c.venueDateFrom).slice(0,10))}</option>`).join("");
   return`<div class="ctl"><span><label class="l" for="svNat">Pays</label><select id="svNat" class="tsel"><option value="INT"${intl?" selected":""}>International (World Aquatics)</option>${gs.map(x=>`<option value="${h(x.code)}"${x.code===F.nation?" selected":""}>${h(x.name)}</option>`).join("")}</select></span>
     <span style="flex:1;min-width:0"><label class="l" for="svMeet">Compétition</label><select id="svMeet" class="tsel" style="max-width:100%"><option value="">Choisir…</option>${intl?(waOpts||(F.waErr?"":"<option disabled>Chargement…</option>")):opts}</select></span></div>
-  ${st&&st.main?`<div class="ctl"><span class="seg" role="group" aria-label="Qui suivre"><button data-svmode="club" aria-pressed="${F.mode==="club"}">${wa?"Suisse":"Mon club"}</button><button data-svmode="fav" aria-pressed="${F.mode==="fav"}">Favoris ${Object.keys(F.favs).length?"("+Object.keys(F.favs).length+")":""}</button><button data-svmode="other" aria-pressed="${F.mode==="other"}">${wa?"Autre pays":"Autre club"}</button></span>
-    ${F.mode==="other"?`<select id="svClub" class="tsel"><option value="">${wa?"Choisir un pays…":"Choisir un club…"}</option>${clubs.map(c=>`<option value="${h(c.id)}"${String(F.club)===String(c.id)?" selected":""}>${h(c.name||c.code)}</option>`).join("")}</select>`:""}
+  ${st&&st.main?`<div class="ctl"><span class="seg" role="group" aria-label="Qui suivre"><button data-svmode="club" aria-pressed="${F.mode==="club"}">${wa?"Suisse":"Mon club"}</button><button data-svmode="fav" aria-pressed="${F.mode==="fav"}">Favoris ${Object.keys(F.favs).length?"("+Object.keys(F.favs).length+")":""}</button><button data-svmode="other" aria-pressed="${F.mode==="other"}">${wa?"Pays":"Clubs"}</button><button data-svmode="all" aria-pressed="${F.mode==="all"}">Tous</button></span>
+    ${F.mode==="other"?(()=>{const sel=clubsOf(st).map(String),cn=id=>((st.clubs[id]||{}).name||id);return`<span style="display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center">${sel.map(id=>`<button class="cbtn" aria-pressed="true" data-svdel="${h(id)}">${h(cn(id))} ✕</button>`).join("")}<select id="svClub" class="tsel"><option value="">+ ${wa?"Ajouter un pays":"Ajouter un club"}</option>${clubs.filter(c=>!sel.includes(String(c.id))).map(c=>`<option value="${h(c.id)}">${h(c.name||c.code)}</option>`).join("")}</select></span>`})():""}
     ${F.mode==="fav"?`<button class="btn ghost" data-svact="manage" style="padding:4px 10px">${F.manage?"Fermer":"Gérer / ajouter"}</button>`:""}</div>`:""}`}
 function bar(st){const on=liveNow(st);const when=st.lastOk?new Date(st.lastOk).toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
   return`<div class="card" style="padding:8px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:50%;background:${st.err?"var(--lane)":on?"var(--good)":"var(--muted)"}"></i><b>${h(st.main.name)}</b></span>
@@ -241,39 +247,52 @@ function render(){
   if(st&&!st.main&&st.err){v.innerHTML=html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`;return}
   if(!st||!st.main){v.innerHTML=html+`<div class="card empty-state"><b>Chargement…</b></div>`;if(!F.busy)refresh(true);return}
   html+=bar(st);if(F.mode==="fav"&&F.manage)html+=manageHtml(st);
+  if(F.mode==="all"&&!st.wa)return allSR(st,v,html);
   const its=itemsOf(st),days=st.wa?st.days:[...new Set(its.map(i=>i.x.date))].sort();
   if(st.wa&&!its.filter(i=>i.x.date===F.day).length){
     if(!days.includes(F.day))F.day=days[0];
-    const why=F.mode==="fav"?"Aucun de tes favoris ne nage ce jour-là.":F.mode==="club"?"Pas de nageur suisse ce jour-là.":F.club?"Personne de ce pays ce jour-là.":"Choisis un pays.";
+    const why=F.mode==="fav"?"Aucun de tes favoris ne nage ce jour-là.":F.mode==="club"?"Pas de nageur suisse ce jour-là.":F.mode==="all"?"Pas d'épreuve ce jour-là.":clubsOf(st).length?"Personne de ces pays ce jour-là.":"Ajoute un ou plusieurs pays.";
     v.innerHTML=html+`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span></div><div class="card empty-state">${h(why)}</div>`;return}
-  if(!its.length){const why=F.mode==="fav"?(Object.keys(F.favs).length?"Aucun de tes favoris n'est inscrit à cette compétition.":"Tu n'as pas encore de favoris : « Gérer / ajouter » ou ☆ dans un classement."):F.mode==="club"?(st.myClub?"Pas encore de données pour ton club.":"Aucun nageur du carnet n'est inscrit à cette compétition."):F.club?"Pas d'inscription publiée pour ce club.":"Choisis un club.";
+  if(!its.length){const why=F.mode==="fav"?(Object.keys(F.favs).length?"Aucun de tes favoris n'est inscrit à cette compétition.":"Tu n'as pas encore de favoris : « Gérer / ajouter » ou ☆ dans un classement."):F.mode==="club"?(st.myClub?"Pas encore de données pour ton club.":"Aucun nageur du carnet n'est inscrit à cette compétition."):clubsOf(st).length?"Pas d'inscription publiée pour ces clubs.":"Ajoute un ou plusieurs clubs.";
     v.innerHTML=html+`<div class="card empty-state">${h(why)}</div>`;return}
   if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
   html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span></div>`;
   const byEv={};for(const it of its.filter(i=>i.x.date===F.day))(byEv[it.eid]=byEv[it.eid]||{x:it.x,list:[]}).list.push(it);
   for(const[eid,{x,list}]of Object.entries(byEv).sort((p,q)=>tkey(p[1].x).localeCompare(tkey(q[1].x))||(+p[1].x.number)-(+q[1].x.number))){
     const d=parseInt(x.distance,10),R=st.res[eid],rk=F.rank.has(st.id+"|"+eid);
-    list.sort((p,q)=>((+(p.r||{}).place>0?+p.r.place:999)-(+(q.r||{}).place>0?+q.r.place:999))||nameOf(p.a).localeCompare(nameOf(q.a),"fr"));
+    list.sort((p,q)=>((+(p.r||{}).place>0?+p.r.place:999)-(+(q.r||{}).place>0?+q.r.place:999))||((p.en||{}).lk??0)-((q.en||{}).lk??0)||nameOf(p.a).localeCompare(nameOf(q.a),"fr"));
     html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${d} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span><span style="flex:1"></span><button class="cbtn" data-svrank="${h(st.id+"|"+eid)}" aria-pressed="${rk}">Classement</button></div>
       <div class="card">${list.map(it=>rowHtml(st,it)).join("")}</div>${rk?rankHtml(st,eid):""}</section>`}
   const op=new Set([...document.querySelectorAll("#viewSuivi details[open]")].map(x=>x.dataset.k));
   v.innerHTML=html;for(const x of v.querySelectorAll("details"))if(op.has(x.dataset.k))x.open=true}
 
+/* « Tous » sur swimrankings : chaque épreuve du jour avec son classement complet (fichiers results/, pas de fichier par nageur). */
+function allSR(st,v,html){
+  const evs=Object.entries(st.events||{}).filter(([,x])=>x&&typeof x==="object"&&!x.isrelay&&x.date),days=[...new Set(evs.map(([,x])=>x.date))].sort();
+  if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
+  html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span></div>`;
+  for(const[eid,x]of evs.filter(([,x])=>x.date===F.day).sort((p,q)=>tkey(p[1]).localeCompare(tkey(q[1]))||(+p[1].number)-(+q[1].number))){
+    const R=st.res[eid],has=R&&(R.agegroups||[]).some(g=>(g.results||[]).length);
+    html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${parseInt(x.distance,10)} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span></div>
+      <div class="card">${has?rankHtml(st,eid):'<div class="svdet muted">Pas encore de résultats.</div>'}</div></section>`}
+  v.innerHTML=html}
+
 /* ---------- interactions ---------- */
 document.addEventListener("click",e=>{
   const v=document.getElementById("viewSuivi");if(!v||!v.contains(e.target))return;
   const fb=e.target.closest("[data-svfav]");if(fb){e.stopPropagation();toggleFav(JSON.parse(fb.dataset.svfav));return}
-  const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen]");if(!b)return;
+  const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen],[data-svdel]");if(!b)return;
+  if(b.dataset.svdel){const st=F.st[F.meet];if(st){setClubs(st,clubsOf(st).filter(x=>String(x)!==b.dataset.svdel));if(st.wa)render();else refresh(true)}return}
   if(b.dataset.svmode){F.mode=b.dataset.svmode;ls.set("sv-mode",F.mode);F.manage=false;if(!(F.st[F.meet]||{}).wa)refresh(true);render()}
-  else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);render()}
+  else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);else if(st&&F.mode==="all")refresh(true);render()}
   else if(b.dataset.svrank){const k=b.dataset.svrank;if(F.rank.has(k))F.rank.delete(k);else{F.rank.add(k);const[id,eid]=k.split("|"),st=F.st[id];if(st&&!st.wa&&!st.res[eid])SRC.file(id,"results/"+eid).then(j=>{st.res[eid]=j;render()}).catch(()=>{})}render()}
   else if(b.dataset.svact==="now")refresh(true);
   else if(b.dataset.svact==="manage"){F.manage=!F.manage;render()}
   else if(b.dataset.svopen){const k=b.dataset.svopen;if(F.open.has(k))F.open.delete(k);else F.open.add(k);render()}});
 document.addEventListener("change",e=>{const t=e.target;
   if(t.id==="svNat"){F.nation=t.value;ls.set("sv-nat",F.nation);F.waErr=null;if(F.nation==="INT"){F.meet=null;render()}else{render();scan(true).then(render).catch(()=>{})}}
-  else if(t.id==="svMeet"){F.meet=t.value||null;ls.set("sv-meet",F.meet);F.day=null;F.club=null;render()}
-  else if(t.id==="svClub"){F.club=t.value||null;if((F.st[F.meet]||{}).wa)render();else refresh(true)}});
+  else if(t.id==="svMeet"){F.meet=t.value||null;ls.set("sv-meet",F.meet);F.day=null;render()}
+  else if(t.id==="svClub"){const st=F.st[F.meet];if(st&&t.value){setClubs(st,[...clubsOf(st),t.value]);if(st.wa)render();else refresh(true)}}});
 document.addEventListener("input",e=>{if(e.target.id!=="svQ")return;F.q=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("svQ");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}});
 setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!F.meet)return;const st=F.st[F.meet];
   if(liveNow(st)&&Date.now()-(st.lastOk||0)>=POLL_MS-1000)refresh(false)},5000);
