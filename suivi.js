@@ -1,0 +1,284 @@
+/* Carnet d'entraîneur — onglet « Suivi » (v15).
+   Suivre une compétition en direct : mes favoris, mon club ou n'importe quel club engagé.
+   Source actuelle : live.swimrankings.net (mêmes fichiers JSON que l'onglet Compétition).
+   Les sources sont isolées dans SRC pour en ajouter une autre plus tard (international : Omega / World Aquatics).
+   Favoris : collection "follow", document "favs" : { list:{ <id>:{n,club,swrid,yob} } } — id = swrid, sinon nom + année. */
+"use strict";
+(function(){
+const API="https://live.swimrankings.net",POLL_MS=30000;
+const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
+const SR_GENDER={"1":"Messieurs","2":"Dames","3":"Mixte"};
+const SNAME={FREE:"NL",BACK:"Dos",BREAST:"Brasse",FLY:"Pap",MEDLEY:"4N"};
+const RSTAT={"1":"HC","2":"DSQ","3":"Forfait","4":"Abandon","6":"Forfait","7":"DSQ","12":"Forfait"};
+const isDq=s=>{s=String(s||"");return s==="2"||s==="7"};
+const h=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sl=s=>(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+function cs(s){if(s==null)return null;s=String(s).trim().split(/\s+/)[0].replace(",",".");if(!s||/^NT$/i.test(s))return null;
+  const m=s.match(/^(?:(\d+):)?(\d{1,2})\.(\d{1,2})$/);return m?(+(m[1]||0)*60+ +m[2])*100+ +m[3].padEnd(2,"0"):null}
+const tf=c=>{if(c==null)return"—";const m=Math.floor(c/6000),s=(c%6000)/100;return m?`${m}:${s.toFixed(2).padStart(5,"0")}`:s.toFixed(2)};
+const gap=d=>d==null||Number.isNaN(d)?"":`<span class="dlt" style="color:${d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)"}">${d<0?"−":d>0?"+":"±"}${tf(Math.abs(d))}</span>`;
+const arr=x=>Array.isArray(x)?x:Object.values(x||{}).filter(v=>v&&typeof v==="object"&&v.id!=null);
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const iso=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+const today=()=>iso(new Date()),shift=n=>iso(new Date(Date.now()+n*864e5));
+const dshort=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-CH",{weekday:"short",day:"2-digit",month:"2-digit"});
+const tkey=x=>(x.date||"")+" "+(/^\d{1,2}:\d\d/.test(x.time||"")?x.time.padStart(5,"0"):"99:99");
+const roundOf=x=>{const r=String(x.round||"");return r==="8"||r==="9"?"finale":/^[3-7]$/.test(r)?"demi-finale":r==="2"||r==="99"?"séries":""};
+async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
+
+/* ---------- source : live.swimrankings.net ---------- */
+const SRC={
+  async get(p){const r=await fetch(API+p,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()},
+  meets(){return this.get("/index.php?Cmd=Meets").then(j=>j.meetgroups||[])},
+  file(id,f){return this.get(`/meets/${id}/${f}.json`)},
+  link(id){return`https://live.swimrankings.net/${id}/`}
+};
+
+/* ---------- source internationale : World Aquatics (api.worldaquatics.com) ----------
+   Ce serveur refuse les lectures venant d'un autre site : on passe par l'Apps Script du carnet (?a=wa&p=…), qui relaie. */
+const WA={
+  async get(path){const c=typeof Store!=="undefined"&&Store.config&&Store.config();
+    if(!c)throw new Error("connecte d'abord la synchronisation : le relais Apps Script est nécessaire");
+    const r=await fetch(c.url+"?a=wa&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store"});const j=await r.json();
+    if(j&&j.ping)throw new Error("l'Apps Script n'a pas encore le relais World Aquatics (à mettre à jour)");
+    if(j&&j.ok===false)throw new Error(j.error==="cle"?"clé refusée par l'Apps Script":"relais : "+j.error);return j},
+  async list(force){if(!force&&F.waList&&Date.now()-F.waAt<60000)return F.waList;
+    const j=await this.get(`/fina/results/live?venueDateFrom=${shift(-3)}T00:00:00Z&venueDateTo=${shift(7)}T23:59:00Z`);
+    F.waList=(j.content||[]).filter(c=>(c.disciplines||[]).includes("SW"));F.waAt=Date.now();return F.waList},
+  link(id){return`https://www.worldaquatics.com/competitions/${id}/results`}
+};
+const WA_STROKE=[["Medley","5"],["Freestyle","1"],["Backstroke","2"],["Breaststroke","3"],["Butterfly","4"]];
+const WA_GENDER={Women:"2",Men:"1",Mixed:"3"};
+const cap=s=>String(s||"").toLowerCase().replace(/(^|[\s'-])\S/g,c=>c.toUpperCase());
+const hmLocal=u=>{if(!u)return"";const d=new Date(/Z$/.test(u)?u:u+"Z");return isNaN(d)?"":d.toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit"})};
+/* Fichier d'une épreuve World Aquatics → même forme que les fichiers swimrankings (events, res, ath) pour réutiliser l'affichage. */
+function buildWA(st){
+  st.events={};st.res={};st.ath={};st.clubs={};st.agegroups={};const ath={};let n=0;
+  for(const[did,j]of Object.entries(st.disc).sort((a,b)=>String(a[1].DisciplineCode).localeCompare(String(b[1].DisciplineCode)))){
+    const name=j.DisciplineName||"";if(/relay/i.test(name))continue;
+    const dist=+((name.match(/(\d+)m/)||[])[1]||0),stroke=(WA_STROKE.find(([k])=>name.includes(k))||[])[1];if(!dist||!stroke)continue;
+    const ph={};for(const u of j.Heats||[]){const p=ph[u.PhaseCode]||(ph[u.PhaseCode]={units:[],sum:null});if(u.IsSummary)p.sum=u;else p.units.push(u)}
+    for(const[code,p]of Object.entries(ph)){if(!p.units.length)continue;p.units.sort((a,b)=>(a.Order||0)-(b.Order||0));
+      const u0=p.units[0],eid=did+"_"+code,timed=code==="100"&&p.units.length>1;
+      const all=[...p.units,...(p.sum?[p.sum]:[])],off=all.every(u=>u.ResultStatus==="OFFICIAL"),started=all.some(u=>u.ResultStatus!=="START_LIST");
+      st.events[eid]={id:eid,number:"",distance:String(dist),stroke,gender:WA_GENDER[j.Gender]||"",round:code==="900"?"2":code==="200"?"5":timed?"1":"8",date:u0.Date,time:hmLocal(u0.UtcDateTime),isrelay:false};
+      const rank={};if(p.sum)for(const r of p.sum.Results||[])rank[r.PersonId]=r;
+      const rows=[];
+      for(const u of p.units){const hc=p.units.length>1?String((u.Name.match(/(\d+)$/)||[])[1]||""):"A";
+        for(const r of u.Results||[]){const aid=r.PersonId||r.ResultId;if(!aid)continue;
+          ath[aid]=ath[aid]||{id:aid,lastname:cap(r.LastName),firstname:r.FirstName||"",clubid:r.NAT||"",swrid:""};st.clubs[r.NAT]={id:r.NAT,name:r.NAT};
+          const f=st.ath[aid]||(st.ath[aid]={results:[],entries:[]});
+          const sp={};for(const x of r.Splits||[])if(x.Time&&x.Time!=="-")sp[parseInt(x.Distance,10)]=x.Time;
+          const sr=rank[r.PersonId]||r,irm=r.IRM||r.Irm||sr.IRM||"",heat={code:hc,time:hmLocal(u.UtcDateTime)};
+          const q=sr.Qualified?"Q":"";
+          if(r.Time||irm){const row={eventid:eid,swimtime:r.Time||"",place:+(sr.Rank||0)||0,agegroupid:1,splits:sp,heatinfo:heat,lane:r.Lane,qualcode:q,reactiontime:r.RT||"",status:irm?(/DSQ/i.test(irm)?"2":/DNF/i.test(irm)?"4":"3"):"",commentdsq:irm&&!/DNS/i.test(irm)?irm:""};
+            f.results.push(row);rows.push({athleteid:aid,place:row.place,swimtime:row.swimtime,nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:q,status:row.status})}
+          else{const last=Object.entries(sp).sort((a,b)=>b[0]-a[0])[0],live=last?`${last[0]} m ${last[1]}`:"";f.entries.push({eventid:eid,heatinfo:heat,lane:r.Lane,live});
+            rows.push({athleteid:aid,place:0,swimtime:"",nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:"",status:"",live,lk:last?-last[0]*1e6+(cs(last[1])||0):1e12+(+r.Lane||0)})}}}
+      /* Épreuve classée au temps sans récapitulatif : rang calculé sur toutes les séries. */
+      if(!p.sum&&p.units.length>1){const ok=rows.filter(x=>!x.status&&cs(x.swimtime)!=null).sort((a,b)=>cs(a.swimtime)-cs(b.swimtime));ok.forEach((x,i)=>{x.place=i+1;const fr=st.ath[x.athleteid].results.find(y=>y.eventid===eid);if(fr)fr.place=i+1})}
+      st.res[eid]={status:off?5:started?3:0,agegroups:[{id:1,name:"",results:rows}]};n++}}
+  st.athletes=Object.values(ath);st.myClub="SUI"}
+async function refreshWA(st,force){
+  const cid=st.id.slice(3),list=await WA.list(force),c=list.find(x=>String(x.id)===cid);if(!c)throw new Error("compétition absente de la liste World Aquatics");
+  st.wa=true;st.sched=(c.schedule||[]).filter(s=>s.sportCode==="SW");st.days=[...new Set(st.sched.map(s=>s.date))].sort();
+  const all5=st.sched.length&&st.sched.every(s=>s.resultStatus==="OFFICIAL");
+  st.main={name:c.officialName,city:(c.location||{}).city||"",course:/25m/.test(c.officialName)?"2":"1",startdate:String(c.venueDateFrom).slice(0,10),enddate:String(c.venueDateTo).slice(0,10),status:all5?5:3,lastupdate:""};
+  st.disc=st.disc||{};
+  if(!st.days.includes(F.day))F.day=st.days.includes(today())?today():st.days.find(d=>d>=today())||st.days[st.days.length-1];
+  const ids=[...new Set(st.sched.filter(s=>s.date===F.day).map(s=>s.disciplineId))];
+  const need=ids.filter(id=>force||!st.disc[id]||(st.disc[id].Heats||[]).some(u=>u.Date===F.day&&u.ResultStatus!=="OFFICIAL"));
+  const got=await pool(need,3,id=>WA.get("/fina/events/"+id));need.forEach((id,i)=>{if(got[i])st.disc[id]=got[i]});
+  buildWA(st)}
+
+/* ---------- état ---------- */
+const F={meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
+  open:new Set(),rank:new Set(),favs:{},groups:null,groupsAt:0,found:ls.get("sv-found",{}),st:{},busy:false,q:"",manage:false};
+const db=()=>typeof S!=="undefined"&&S.db;
+function roster(){return typeof S!=="undefined"?S.athletes||{}:{}}
+const yobOf=a=>String(a.birthdate||a.birthyear||a.yearofbirth||a.yob||"").slice(0,4);
+const nameOf=a=>a.fullname||[a.firstname,a.lastname].filter(Boolean).join(" ")||a.nametext||"";
+function favId(a){return a.swrid?String(a.swrid):"n:"+sl(a.lastname)+"-"+sl(a.firstname)+"|"+yobOf(a)}
+function isFav(a){if(a.swrid&&F.favs[String(a.swrid)])return true;const n="n:"+sl(a.lastname)+"-"+sl(a.firstname);return Object.keys(F.favs).some(k=>k.split("|")[0]===n)}
+function isMine(a){const R=roster(),k=sl(a.lastname)+"-"+sl(a.firstname);if(R[k])return true;return!!a.swrid&&Object.values(R).some(x=>String(x.swrid||"")===String(a.swrid))}
+
+/* ---------- favoris (synchronisés via le Google Sheet) ---------- */
+function watchFavs(){if(watchFavs.on||!db())return;watchFavs.on=true;
+  db().collection("follow").onSnapshot(s=>{const d=s.docs.find(x=>x.id==="favs");F.favs=(d&&d.data().list)||{};if(S.view==="suivi")render()},()=>{})}
+function toggleFav(p){const list={...F.favs};if(list[p.id])delete list[p.id];else list[p.id]={n:p.n,club:p.club||"",swrid:p.swrid||"",yob:p.yob||""};
+  F.favs=list;if(db())db().collection("follow").doc("favs").set({list}).catch(()=>{});render()}
+
+/* ---------- compétitions : liste, recherche de celles où l'on suit quelqu'un ---------- */
+async function groups(){if(F.groups&&Date.now()-F.groupsAt<600000)return F.groups;F.groups=await SRC.meets();F.groupsAt=Date.now();return F.groups}
+const inWin=x=>x.enddate>=shift(-3)&&x.startdate<=shift(7);
+function nations(){const n=new Set(["SUI",F.nation]);if(typeof S!=="undefined")for(const w of S.swims||[])if(w.meet&&w.meet.nation&&(w.meet.date||"")>=shift(-365))n.add(w.meet.nation);return n}
+/* Une fois toutes les 6 h : compte, pour chaque compétition proche des pays suivis, mes nageurs et mes favoris inscrits. */
+async function scan(force){
+  if(!force&&Date.now()-(F.found._at||0)<6*3600e3)return;
+  const gs=await groups(),nat=nations(),cand=gs.filter(g=>nat.has(g.code)).flatMap(g=>(g.meets||[]).map(m=>({...m,nat:g.code}))).filter(inWin);
+  const out={_at:Date.now()};
+  await pool(cand,4,async m=>{const ath=arr(await SRC.file(m.id,"athletes"));let mine=0,fav=0;for(const a of ath){if(isMine(a))mine++;if(isFav(a))fav++}
+    if(mine||fav)out[m.id]={mine,fav}});
+  F.found=out;ls.set("sv-found",out)}
+
+/* ---------- données d'une compétition ---------- */
+function stOf(id){return F.st[id]||(F.st[id]={id,ath:{},res:{},files:{},stamp:null,lastOk:0})}
+async function loadMeet(id){const st=stOf(id);if(st.main)return st;
+  const [main,events,agegroups,athletes,clubs]=await Promise.all(["main","events","agegroups","athletes","clubs"].map(f=>SRC.file(id,f).catch(()=>null)));
+  if(!main)throw new Error("compétition introuvable");
+  Object.assign(st,{main,events:events||{},agegroups:agegroups||{},athletes:arr(athletes),clubs:{}});
+  for(const c of arr(clubs))st.clubs[String(c.id)]=c;
+  const cnt={};for(const a of st.athletes)if(isMine(a))cnt[a.clubid]=(cnt[a.clubid]||0)+1;
+  st.myClub=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;return st}
+const clubName=(st,id)=>{const c=st.clubs[String(id)];return c?(c.name||c.shortname||c.code||""):""};
+function selected(st){
+  if(F.mode==="fav")return st.athletes.filter(isFav);
+  const cid=F.mode==="club"?st.myClub:F.club;return cid?st.athletes.filter(a=>String(a.clubid)===String(cid)):[]}
+const liveNow=st=>st&&st.main&&+st.main.status!==5&&today()>=st.main.startdate&&today()<=(st.main.enddate||st.main.startdate);
+async function refresh(force){
+  const id=F.meet;if(!id||F.busy)return;F.busy=true;const st=stOf(id);
+  try{if(id.startsWith("wa:")){await refreshWA(st,force);st.lastOk=Date.now();st.err=null;F.busy=false;render();return}
+    await loadMeet(id);
+    const lh=await SRC.file(id,"lastHeat").catch(()=>null);st.main=await SRC.file(id,"main").catch(()=>st.main);
+    const stamp=[st.main.lastupdate,lh&&lh.lastupdate,F.mode,F.club].join("|");
+    if(force||stamp!==st.stamp){
+      const list=selected(st),fs=await pool(list,6,a=>SRC.file(id,"athletes/"+a.id));list.forEach((a,i)=>{if(fs[i])st.ath[a.id]=fs[i]});
+      const ev=new Set();for(const a of list){const f=st.ath[a.id];if(f)for(const r of f.results||[])ev.add(String(r.eventid))}
+      for(const e of F.rank)if(e.startsWith(id+"|"))ev.add(e.split("|")[1]);
+      const td=today(),need=[...ev].filter(e=>force||!st.res[e]||+st.res[e].status!==5||(st.events[e]&&st.events[e].date===td));
+      const rr=await pool(need,6,e=>SRC.file(id,"results/"+e));need.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
+      st.stamp=stamp}
+    st.lastOk=Date.now();st.err=null}
+  catch(e){st.err=e.message||"hors ligne"}
+  F.busy=false;render()}
+
+/* ---------- calculs d'une course ---------- */
+function groupOf(st,eid,agid){const R=st.res[String(eid)];if(!R)return null;const gs=R.agegroups||[];return gs.find(g=>String(g.id)===String(agid))||(gs.length===1?gs[0]:null)}
+function okRows(g){return(g&&g.results||[]).filter(x=>+x.place>0&&cs(x.swimtime)!=null).sort((a,b)=>a.place-b.place)}
+function splitsOf(r,d){const t=cs(r.swimtime),a=Object.entries(r.splits||{}).map(([k,v])=>[parseInt(k,10),cs(v)]).filter(x=>x[0]>0&&x[1]!=null).sort((x,y)=>x[0]-y[0]);
+  if(t!=null&&d&&(!a.length||a[a.length-1][0]<d))a.push([d,t]);return a}
+function itemsOf(st){
+  const out=[];
+  for(const a of selected(st)){const f=st.ath[a.id];if(!f)continue;const done=new Set();
+    for(const r of f.results||[]){const x=st.events[r.eventid];if(!x||x.isrelay)continue;done.add(String(r.eventid));out.push({a,x,eid:String(r.eventid),r})}
+    for(const en of f.entries||[]){const x=st.events[en.eventid];if(!x||x.isrelay||done.has(String(en.eventid)))continue;out.push({a,x,eid:String(en.eventid),en})}}
+  return out}
+
+/* ---------- rendu ---------- */
+function favBtn(st,a){const on=isFav(a),p={id:favId(a),n:nameOf(a),club:clubName(st,a.clubid),swrid:a.swrid||"",yob:yobOf(a)};
+  return`<button class="svstar${on?" on":""}" data-svfav="${h(JSON.stringify(p))}" aria-label="${on?"Retirer des favoris":"Ajouter aux favoris"}">${on?"★":"☆"}</button>`}
+function rowHtml(st,it){
+  const{a,x,r,en}=it,k=st.id+"|"+it.eid+"|"+a.id,open=F.open.has(k),d=parseInt(x.distance,10);
+  const hi=(r||en||{}).heatinfo||{},code=hi.code,heat=code==null||code===""?"":/^\d+$/.test(String(code))?"série "+code:"finale "+code;
+  const where=[heat,(r||en).lane?"c. "+(r||en).lane:"",hi.time||""].filter(Boolean).join(" · ");
+  const club=clubName(st,a.clubid);
+  let right="",badges="",det="";
+  if(r&&(r.swimtime||r.status)){
+    const t=cs(r.swimtime),g=groupOf(st,it.eid,r.agegroupid),ok=okRows(g),place=+r.place,w=ok[0]?cs(ok[0].swimtime):null,s2=ok[1]?cs(ok[1].swimtime):null;
+    const dq=isDq(r.status)||!(place>0);
+    const toW=dq||t==null?null:place===1?(s2!=null?t-s2:null):(w!=null?t-w:null);
+    right=dq?`<span class="pill dq">${h(RSTAT[r.status]||"NC")}</span>${t!=null?`<small>${tf(t)}</small>`:""}`
+      :`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>`;
+    const q=/^[A-HRQ]$/.test(r.qualcode||"")?r.qualcode:"";
+    if(q)badges+=`<span class="pill" style="background:var(--accent-soft);color:var(--accent)">${q==="R"?"Réserve":q==="Q"?"Qualif.":"Finale "+q}</span>`;
+    if(r.flag&&r.flag.text==="PB")badges+=`<span class="pill">PB</span>`;
+    if(g&&st.res[it.eid]&&+st.res[it.eid].status<5)badges+=`<span class="pill dq" style="color:var(--muted)">provisoire</span>`;
+    if(open){
+      const sp=splitsOf(r,d),lead=place===1?ok[1]:ok[0],lf=lead&&st.ath[lead.athleteid],lr=lf&&(lf.results||[]).find(y=>String(y.eventid)===it.eid),L={};
+      if(lead&&!lf&&!st.wa&&!st.files[lead.athleteid]){st.files[lead.athleteid]=1;SRC.file(st.id,"athletes/"+lead.athleteid).then(j=>{st.ath[lead.athleteid]=j;render()}).catch(()=>{})}
+      if(lr)for(const[dd,tt]of splitsOf(lr,d))L[dd]=tt;
+      let pt=0;const rows=sp.map(([dd,tt])=>{const lap=tt-pt;pt=tt;return`<tr><td class="muted">${dd}</td><td class="r">${tf(tt)}</td><td class="r">${tf(lap)}</td><td class="r">${L[dd]!=null?gap(tt-L[dd]):""}</td></tr>`}).join("");
+      const half=sp.find(z=>z[0]===d/2);
+      det=`<div class="svdet">${sp.length>1?`<table class="splits"><thead><tr><th>m</th><th class="r">Passage</th><th class="r">Partiel</th><th class="r">vs ${place===1?"2e":"1er"}</th></tr></thead><tbody>${rows}</tbody></table>`:'<span class="muted">Pas de temps de passage publiés.</span>'}
+        ${half&&t!=null&&d>=100?`<div class="lg2">1re moitié ${tf(half[1])} · 2e ${tf(t-half[1])} · différentiel ${gap(t-2*half[1])}</div>`:""}
+        <div class="lg2 muted">${[r.entrytime&&t!=null?"vs inscription "+gap(t-cs(r.entrytime)):"",r.pbest&&cs(r.pbest.swimtime)&&t!=null?"vs record perso "+gap(t-cs(r.pbest.swimtime)):"",r.reactiontime?"réaction "+h(String(r.reactiontime).replace(",",".").replace(/^\+/,"")):"",lead?"1er : "+h(lead.nametext||"")+" "+h(lead.swimtime||""):""].filter(Boolean).join(" · ")}</div>
+        ${r.commentdsq?`<div class="lg2" style="color:var(--lane)">${h(r.commentdsq)}</div>`:""}</div>`}
+  }else right=en&&en.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(en.live)}</small>`:`<span class="muted">${en&&en.entrytime?"insc. "+h(en.entrytime):"à venir"}</span>`;
+  return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b>${badges}<small>${h([F.mode==="fav"?club:"",where].filter(Boolean).join(" · "))}</small></div><div class="svres">${right}</div></div>${det}`}
+function rankHtml(st,eid){
+  const R=st.res[eid];if(!R)return`<div class="svdet muted">Chargement du classement…</div>`;
+  return(R.agegroups||[]).map(g=>{const ok=okRows(g),w=ok[0]?cs(ok[0].swimtime):null,rows=(g.results||[]).slice().sort((a,b)=>(+a.place>0?+a.place:999)-(+b.place>0?+b.place:999)||(a.lk??0)-(b.lk??0));
+    const ag=g.name||(st.agegroups[g.id]||{}).name||"";
+    return`<div class="svdet">${ag&&(R.agegroups||[]).length>1?`<div class="sesslbl">${h(ag)}</div>`:""}<table class="splits" style="width:100%"><tbody>${rows.map(x=>{const t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
+      return`<tr${isMine(a)?' style="background:var(--accent-soft)"':""}><td>${+x.place>0?x.place:"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${h(x.nametext||nameOf(a))}<div class="muted" style="font-size:12px">${h(x.clubname||x.clubcode||clubName(st,x.clubid))}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${t!=null&&w!=null&&+x.place>1?gap(t-w):""}</td></tr>`}).join("")}</tbody></table></div>`}).join("")}
+function head(st){
+  const gs=F.groups||[],g=gs.find(x=>x.code===F.nation),here=(g&&g.meets||[]).filter(inWin).sort((a,b)=>a.startdate.localeCompare(b.startdate));
+  const found=Object.entries(F.found).filter(([k])=>k!=="_at").map(([id,c])=>({id,c,m:gs.flatMap(x=>x.meets||[]).find(y=>String(y.id)===id)})).filter(x=>x.m);
+  const lbl=(m,c)=>`${h(m.name)} · ${h(m.city)} · ${dshort(m.startdate)}${c?` (${[c.mine?c.mine+" LA":"",c.fav?c.fav+" ★":""].filter(Boolean).join(", ")})`:""}`;
+  const opts=(found.length?`<optgroup label="Où sont mes nageurs et favoris">${found.map(x=>`<option value="${h(x.id)}"${String(F.meet)===x.id?" selected":""}>${lbl(x.m,x.c)}</option>`).join("")}</optgroup>`:"")+
+    `<optgroup label="${h(g?g.name:F.nation)}">${here.map(m=>`<option value="${h(m.id)}"${String(F.meet)===String(m.id)?" selected":""}>${lbl(m,F.found[m.id])}</option>`).join("")}</optgroup>`;
+  const clubs=st&&st.main?Object.values(st.clubs).sort((a,b)=>(a.name||"").localeCompare(b.name||"","fr")):[];
+  const intl=F.nation==="INT",wa=st&&st.wa;
+  const waOpts=(F.waList||[]).map(c=>`<option value="wa:${h(c.id)}"${String(F.meet)==="wa:"+c.id?" selected":""}>${h(c.officialName)} · ${h((c.location||{}).city||"")} · ${dshort(String(c.venueDateFrom).slice(0,10))}</option>`).join("");
+  return`<div class="ctl"><span><label class="l" for="svNat">Pays</label><select id="svNat" class="tsel"><option value="INT"${intl?" selected":""}>International (World Aquatics)</option>${gs.map(x=>`<option value="${h(x.code)}"${x.code===F.nation?" selected":""}>${h(x.name)}</option>`).join("")}</select></span>
+    <span style="flex:1;min-width:0"><label class="l" for="svMeet">Compétition</label><select id="svMeet" class="tsel" style="max-width:100%"><option value="">Choisir…</option>${intl?(waOpts||(F.waErr?"":"<option disabled>Chargement…</option>")):opts}</select></span></div>
+  ${st&&st.main?`<div class="ctl"><span class="seg" role="group" aria-label="Qui suivre"><button data-svmode="club" aria-pressed="${F.mode==="club"}">${wa?"Suisse":"Mon club"}</button><button data-svmode="fav" aria-pressed="${F.mode==="fav"}">Favoris ${Object.keys(F.favs).length?"("+Object.keys(F.favs).length+")":""}</button><button data-svmode="other" aria-pressed="${F.mode==="other"}">${wa?"Autre pays":"Autre club"}</button></span>
+    ${F.mode==="other"?`<select id="svClub" class="tsel"><option value="">${wa?"Choisir un pays…":"Choisir un club…"}</option>${clubs.map(c=>`<option value="${h(c.id)}"${String(F.club)===String(c.id)?" selected":""}>${h(c.name||c.code)}</option>`).join("")}</select>`:""}
+    ${F.mode==="fav"?`<button class="btn ghost" data-svact="manage" style="padding:4px 10px">${F.manage?"Fermer":"Gérer / ajouter"}</button>`:""}</div>`:""}`}
+function bar(st){const on=liveNow(st);const when=st.lastOk?new Date(st.lastOk).toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
+  return`<div class="card" style="padding:8px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:50%;background:${st.err?"var(--lane)":on?"var(--good)":"var(--muted)"}"></i><b>${h(st.main.name)}</b></span>
+    <span class="muted">${h(st.main.city)} · ${String(st.main.course)==="1"?"50 m":"25 m"} · ${st.err?"hors ligne":on?"en direct, vérifié à "+when:+st.main.status===5?"terminée":"données de "+when}</span><span style="flex:1"></span>
+    <button class="btn ghost" data-svact="now" style="padding:4px 10px">Actualiser</button><a class="muted" style="font-size:13px" target="_blank" rel="noopener" href="${h(st.wa?WA.link(st.id.slice(3)):SRC.link(st.id))}">source ↗</a></div>`}
+function manageHtml(st){
+  const q=sl(F.q),hits=q.length>=2?st.athletes.filter(a=>sl(nameOf(a)).includes(q)||sl((a.lastname||"")+" "+(a.firstname||"")).includes(q)).slice(0,10):[];
+  const favs=Object.entries(F.favs).sort((a,b)=>a[1].n.localeCompare(b[1].n,"fr"));
+  return`<div class="card" style="padding:10px 14px;margin-bottom:12px"><input id="svQ" class="tsel" placeholder="Chercher un nageur de cette compétition" value="${h(F.q)}" style="width:100%">
+    ${hits.map(a=>`<div class="svrow">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b><small>${h(clubName(st,a.clubid))}${yobOf(a)?" · "+yobOf(a):""}</small></div></div>`).join("")}
+    ${favs.length?`<div class="sesslbl" style="margin-top:10px">Mes favoris</div>${favs.map(([id,f])=>`<div class="svrow"><button class="svstar on" data-svfav="${h(JSON.stringify({id,...f}))}" aria-label="Retirer">★</button><div class="svwho"><b>${h(f.n)}</b><small>${h(f.club)}${f.yob?" · "+h(f.yob):""}</small></div></div>`).join("")}`:'<p class="muted" style="margin:8px 0 0">Touche ☆ à côté d’un nageur, ici ou dans un classement, pour le suivre dans toutes les compétitions.</p>'}</div>`}
+function render(){
+  const v=document.getElementById("viewSuivi");if(!v||typeof S==="undefined"||S.view!=="suivi")return;
+  if(v.contains(document.activeElement)&&document.activeElement.id==="svQ"&&render.keepQ)return;
+  const st=F.meet&&F.st[F.meet];
+  if(!F.groups){v.innerHTML=`<div class="card empty-state"><b>Chargement des compétitions…</b></div>`;groups().then(()=>{render();scan().then(render).catch(()=>{})}).catch(()=>{v.innerHTML=`<div class="card empty-state"><b>Hors ligne</b>La liste des compétitions n'a pas pu être chargée.</div>`});return}
+  if(!F.meet&&F.nation!=="INT"){const ids=Object.keys(F.found).filter(k=>k!=="_at"),all=F.groups.flatMap(x=>x.meets||[]),ms=ids.map(id=>all.find(m=>String(m.id)===id)).filter(Boolean).sort((a,b)=>Math.abs(Date.parse(a.startdate)-Date.now())-Math.abs(Date.parse(b.startdate)-Date.now()));
+    if(ms[0]){F.meet=String(ms[0].id);return render()}}
+  if(F.nation==="INT"&&!F.waList&&!F.waErr&&!F.waBusy){F.waBusy=true;WA.list().then(()=>{F.waBusy=false;render()},e=>{F.waBusy=false;F.waErr=e.message;render()})}
+  let html=head(st);
+  if(F.nation==="INT"&&F.waErr&&!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}</div>`;return}
+  if(!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`;return}
+  if(st&&!st.main&&st.err){v.innerHTML=html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`;return}
+  if(!st||!st.main){v.innerHTML=html+`<div class="card empty-state"><b>Chargement…</b></div>`;if(!F.busy)refresh(true);return}
+  html+=bar(st);if(F.mode==="fav"&&F.manage)html+=manageHtml(st);
+  const its=itemsOf(st),days=st.wa?st.days:[...new Set(its.map(i=>i.x.date))].sort();
+  if(st.wa&&!its.filter(i=>i.x.date===F.day).length){
+    if(!days.includes(F.day))F.day=days[0];
+    const why=F.mode==="fav"?"Aucun de tes favoris ne nage ce jour-là.":F.mode==="club"?"Pas de nageur suisse ce jour-là.":F.club?"Personne de ce pays ce jour-là.":"Choisis un pays.";
+    v.innerHTML=html+`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span></div><div class="card empty-state">${h(why)}</div>`;return}
+  if(!its.length){const why=F.mode==="fav"?(Object.keys(F.favs).length?"Aucun de tes favoris n'est inscrit à cette compétition.":"Tu n'as pas encore de favoris : « Gérer / ajouter » ou ☆ dans un classement."):F.mode==="club"?(st.myClub?"Pas encore de données pour ton club.":"Aucun nageur du carnet n'est inscrit à cette compétition."):F.club?"Pas d'inscription publiée pour ce club.":"Choisis un club.";
+    v.innerHTML=html+`<div class="card empty-state">${h(why)}</div>`;return}
+  if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
+  html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span></div>`;
+  const byEv={};for(const it of its.filter(i=>i.x.date===F.day))(byEv[it.eid]=byEv[it.eid]||{x:it.x,list:[]}).list.push(it);
+  for(const[eid,{x,list}]of Object.entries(byEv).sort((p,q)=>tkey(p[1].x).localeCompare(tkey(q[1].x))||(+p[1].x.number)-(+q[1].x.number))){
+    const d=parseInt(x.distance,10),R=st.res[eid],rk=F.rank.has(st.id+"|"+eid);
+    list.sort((p,q)=>((+(p.r||{}).place>0?+p.r.place:999)-(+(q.r||{}).place>0?+q.r.place:999))||nameOf(p.a).localeCompare(nameOf(q.a),"fr"));
+    html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${d} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span><span style="flex:1"></span><button class="cbtn" data-svrank="${h(st.id+"|"+eid)}" aria-pressed="${rk}">Classement</button></div>
+      <div class="card">${list.map(it=>rowHtml(st,it)).join("")}</div>${rk?rankHtml(st,eid):""}</section>`}
+  const op=new Set([...document.querySelectorAll("#viewSuivi details[open]")].map(x=>x.dataset.k));
+  v.innerHTML=html;for(const x of v.querySelectorAll("details"))if(op.has(x.dataset.k))x.open=true}
+
+/* ---------- interactions ---------- */
+document.addEventListener("click",e=>{
+  const v=document.getElementById("viewSuivi");if(!v||!v.contains(e.target))return;
+  const fb=e.target.closest("[data-svfav]");if(fb){e.stopPropagation();toggleFav(JSON.parse(fb.dataset.svfav));return}
+  const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen]");if(!b)return;
+  if(b.dataset.svmode){F.mode=b.dataset.svmode;ls.set("sv-mode",F.mode);F.manage=false;refresh(true);render()}
+  else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);render()}
+  else if(b.dataset.svrank){const k=b.dataset.svrank;if(F.rank.has(k))F.rank.delete(k);else{F.rank.add(k);const[id,eid]=k.split("|"),st=F.st[id];if(st&&!st.wa&&!st.res[eid])SRC.file(id,"results/"+eid).then(j=>{st.res[eid]=j;render()}).catch(()=>{})}render()}
+  else if(b.dataset.svact==="now")refresh(true);
+  else if(b.dataset.svact==="manage"){F.manage=!F.manage;render()}
+  else if(b.dataset.svopen){const k=b.dataset.svopen;if(F.open.has(k))F.open.delete(k);else F.open.add(k);render()}});
+document.addEventListener("change",e=>{const t=e.target;
+  if(t.id==="svNat"){F.nation=t.value;ls.set("sv-nat",F.nation);F.waErr=null;if(F.nation==="INT"){F.meet=null;render()}else{render();scan(true).then(render).catch(()=>{})}}
+  else if(t.id==="svMeet"){F.meet=t.value||null;ls.set("sv-meet",F.meet);F.day=null;F.club=null;render()}
+  else if(t.id==="svClub"){F.club=t.value||null;refresh(true)}});
+document.addEventListener("input",e=>{if(e.target.id!=="svQ")return;F.q=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("svQ");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}});
+setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!F.meet)return;const st=F.st[F.meet];
+  if(liveNow(st)&&Date.now()-(st.lastOk||0)>=POLL_MS-1000)refresh(false)},5000);
+{const c=document.createElement("style");c.textContent=`.svrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--line);cursor:pointer}.card>.svrow:first-child{border-top:0}
+.svrow.open{background:var(--accent-soft)}.svwho{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}.svwho small{flex-basis:100%;color:var(--muted);font-size:12px}
+.svres{text-align:right;font-variant-numeric:tabular-nums}.svres small{display:block;font-size:12px;color:var(--muted)}.svt{font-family:var(--display);font-size:20px;font-weight:600;color:var(--accent)}
+.svstar{border:0;background:transparent;font-size:20px;line-height:1;color:var(--muted);min-width:34px;min-height:34px;cursor:pointer}.svstar.on{color:#d4a000}
+.svdet{padding:6px 12px 10px;font-size:13px}.svdet .splits td,.svdet .splits th{padding:3px 6px;font-size:13px}.svev{margin-bottom:14px}.svev .evh{margin-bottom:6px}`;document.head.appendChild(c)}
+window.SUIVI={render:()=>{watchFavs();render()}};
+})();

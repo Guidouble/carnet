@@ -190,6 +190,7 @@ tr.hasnote td{border-bottom:0}
       <button id="tabComp" aria-pressed="true">Compétition</button>
       <button id="tabTests" aria-pressed="false">Tests</button>
       <button id="tabAth" aria-pressed="false">Nageur</button>
+      <button id="tabSuivi" aria-pressed="false">Suivi</button>
     </div>
     <button class="btn ghost" id="importBtn">Importer un Lenex</button>
     <input type="file" id="fileIn" accept=".lxf,.lef,.xml" hidden>
@@ -215,11 +216,13 @@ tr.hasnote td{border-bottom:0}
   </main>
 </div>
 <div id="viewTests" hidden></div>
+<div id="viewSuivi" hidden></div>
 <div id="viewComp"><div class="card empty-state"><b>Chargement de la compétition…</b>La feuille de route apparaît dès que la base répond.</div></div>
 <div class="ptip" id="ptip" hidden></div>
 
 <script src="store.js"></script>
 <script src="app.js"></script>
+<script src="suivi.js"></script>
 <script>
 const STROKES={FREE:"NL",BACK:"Dos",BREAST:"Brasse",FLY:"Pap",MEDLEY:"4N"};
 const STROKE_ORDER=["FREE","BACK","BREAST","FLY","MEDLEY"];
@@ -735,10 +738,10 @@ function syncSeg(){
 $("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.course)S.course=b.dataset.course;if(b.dataset.period)S.period=b.dataset.period;if(b.dataset.sort)S.sort=b.dataset.sort;S.open=null;saveUi();render()});
 function setView(v){S.view=v;
-  for(const[id,n]of[["tabAth","ath"],["tabTests","tests"],["tabComp","comp"]])$(id).setAttribute("aria-pressed",v===n);
-  $("viewAth").hidden=v!=="ath";$("viewTests").hidden=v!=="tests";$("viewComp").hidden=v!=="comp";
-  $("filters").hidden=v==="tests"||v==="comp";$("sortWrap").hidden=v!=="ath";render()}
-$("tabAth").onclick=()=>setView("ath");$("tabTests").onclick=()=>setView("tests");$("tabComp").onclick=()=>setView("comp");
+  for(const[id,n]of[["tabAth","ath"],["tabTests","tests"],["tabComp","comp"],["tabSuivi","suivi"]])$(id).setAttribute("aria-pressed",v===n);
+  $("viewAth").hidden=v!=="ath";$("viewTests").hidden=v!=="tests";$("viewComp").hidden=v!=="comp";$("viewSuivi").hidden=v!=="suivi";
+  $("filters").hidden=v==="tests"||v==="comp"||v==="suivi";$("sortWrap").hidden=v!=="ath";render()}
+$("tabAth").onclick=()=>setView("ath");$("tabTests").onclick=()=>setView("tests");$("tabComp").onclick=()=>setView("comp");$("tabSuivi").onclick=()=>setView("suivi");
 
 /* Couleurs de série (graphiques des tests). */
 function colorFor(i){return`var(--s${i%8+1})`}
@@ -748,7 +751,7 @@ $("viewTests").addEventListener("pointermove",e=>{const c=e.target.closest(".pro
 function render(){
   syncSeg();
   if(!S.sel||!S.athletes[S.sel]){const g=rosterList();const first=[...g.Elite,...g.Espoir,...g.Autres].find(([k])=>S.swims.some(s=>s.athlete===k));S.sel=first?first[0]:null}
-  renderSide();if(S.view==="ath")renderAth();else if(S.view==="comp"){if(!typingNote())renderComp()}else if(!document.activeElement?.classList?.contains("tin"))renderTests();
+  renderSide();if(S.view==="suivi")SUIVI.render();else if(S.view==="ath")renderAth();else if(S.view==="comp"){if(!typingNote())renderComp()}else if(!document.activeElement?.classList?.contains("tin"))renderTests();
 }
 
 /* ---------- import Lenex ---------- */
