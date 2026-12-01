@@ -87,8 +87,10 @@ async function refreshWA(st,force){
   st.disc=st.disc||{};
   if(!st.days.includes(F.day))F.day=st.days.includes(today())?today():st.days.find(d=>d>=today())||st.days[st.days.length-1];
   const ids=[...new Set(st.sched.filter(s=>s.date===F.day).map(s=>s.disciplineId))];
-  const need=ids.filter(id=>force||!st.disc[id]||(st.disc[id].Heats||[]).some(u=>u.Date===F.day&&u.ResultStatus!=="OFFICIAL"));
-  const got=await pool(need,3,id=>WA.get("/fina/events/"+id));need.forEach((id,i)=>{if(got[i])st.disc[id]=got[i]});
+  /* Ne relire une épreuve que si son statut au programme a changé ou si elle est en cours (LIVE) : les listes de départ ne bougent pas. */
+  st.sig=st.sig||{};const sig=id=>st.sched.filter(s=>s.disciplineId===id).map(s=>s.name+":"+s.resultStatus).join(",");
+  const need=ids.filter(id=>force||!st.disc[id]||st.sig[id]!==sig(id)||/LIVE/.test(sig(id)));
+  const got=await pool(need,6,id=>WA.get("/fina/events/"+id));need.forEach((id,i)=>{if(got[i]){st.disc[id]=got[i];st.sig[id]=sig(id)}});
   buildWA(st)}
 
 /* ---------- état ---------- */
@@ -262,7 +264,7 @@ document.addEventListener("click",e=>{
   const v=document.getElementById("viewSuivi");if(!v||!v.contains(e.target))return;
   const fb=e.target.closest("[data-svfav]");if(fb){e.stopPropagation();toggleFav(JSON.parse(fb.dataset.svfav));return}
   const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen]");if(!b)return;
-  if(b.dataset.svmode){F.mode=b.dataset.svmode;ls.set("sv-mode",F.mode);F.manage=false;refresh(true);render()}
+  if(b.dataset.svmode){F.mode=b.dataset.svmode;ls.set("sv-mode",F.mode);F.manage=false;if(!(F.st[F.meet]||{}).wa)refresh(true);render()}
   else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);render()}
   else if(b.dataset.svrank){const k=b.dataset.svrank;if(F.rank.has(k))F.rank.delete(k);else{F.rank.add(k);const[id,eid]=k.split("|"),st=F.st[id];if(st&&!st.wa&&!st.res[eid])SRC.file(id,"results/"+eid).then(j=>{st.res[eid]=j;render()}).catch(()=>{})}render()}
   else if(b.dataset.svact==="now")refresh(true);
@@ -271,7 +273,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{const t=e.target;
   if(t.id==="svNat"){F.nation=t.value;ls.set("sv-nat",F.nation);F.waErr=null;if(F.nation==="INT"){F.meet=null;render()}else{render();scan(true).then(render).catch(()=>{})}}
   else if(t.id==="svMeet"){F.meet=t.value||null;ls.set("sv-meet",F.meet);F.day=null;F.club=null;render()}
-  else if(t.id==="svClub"){F.club=t.value||null;refresh(true)}});
+  else if(t.id==="svClub"){F.club=t.value||null;if((F.st[F.meet]||{}).wa)render();else refresh(true)}});
 document.addEventListener("input",e=>{if(e.target.id!=="svQ")return;F.q=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("svQ");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}});
 setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!F.meet)return;const st=F.st[F.meet];
   if(liveNow(st)&&Date.now()-(st.lastOk||0)>=POLL_MS-1000)refresh(false)},5000);
