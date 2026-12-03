@@ -71,9 +71,9 @@ function buildWA(st){
           const sp={};for(const x of r.Splits||[])if(x.Time&&x.Time!=="-")sp[parseInt(x.Distance,10)]=x.Time;
           const sr=rank[r.PersonId]||r,irm=r.IRM||r.Irm||sr.IRM||"",heat={code:hc,time:hmLocal(u.UtcDateTime)};
           const q=sr.Qualified?"Q":"";
-          if(r.Time||irm){const row={eventid:eid,swimtime:r.Time||"",place:+(sr.Rank||0)||0,agegroupid:1,splits:sp,heatinfo:heat,lane:r.Lane,qualcode:q,reactiontime:r.RT||"",status:irm?(/DSQ/i.test(irm)?"2":/DNF/i.test(irm)?"4":"3"):"",commentdsq:irm&&!/DNS/i.test(irm)?irm:""};
+          if(r.Time||irm){const row={eventid:eid,entrytime:r.EntryTime||r.SeedTime||"",record:r.RecordType||r.Record||sr.RecordType||"",swimtime:r.Time||"",place:+(sr.Rank||0)||0,agegroupid:1,splits:sp,heatinfo:heat,lane:r.Lane,qualcode:q,reactiontime:r.RT||"",status:irm?(/DSQ/i.test(irm)?"2":/DNF/i.test(irm)?"4":"3"):"",commentdsq:irm&&!/DNS/i.test(irm)?irm:""};
             f.results.push(row);rows.push({athleteid:aid,place:row.place,swimtime:row.swimtime,nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:q,status:row.status})}
-          else{const last=Object.entries(sp).sort((a,b)=>b[0]-a[0])[0],live=last?`${last[0]} m ${last[1]}`:"";const lk=last?-last[0]*1e6+(cs(last[1])||0):1e12+(+r.Lane||0);f.entries.push({eventid:eid,heatinfo:heat,lane:r.Lane,live,lk});
+          else{const last=Object.entries(sp).sort((a,b)=>b[0]-a[0])[0],live=last?`${last[0]} m ${last[1]}`:"";const lk=last?-last[0]*1e6+(cs(last[1])||0):1e12+(+r.Lane||0);f.entries.push({eventid:eid,entrytime:r.EntryTime||r.SeedTime||"",heatinfo:heat,lane:r.Lane,live,lk});
             rows.push({athleteid:aid,place:0,swimtime:"",nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:"",status:"",live,lk})}}}
       /* Épreuve classée au temps sans récapitulatif : rang calculé sur toutes les séries. */
       if(!p.sum&&p.units.length>1){const ok=rows.filter(x=>!x.status&&cs(x.swimtime)!=null).sort((a,b)=>cs(a.swimtime)-cs(b.swimtime));ok.forEach((x,i)=>{x.place=i+1;const fr=st.ath[x.athleteid].results.find(y=>y.eventid===eid);if(fr)fr.place=i+1})}
@@ -102,6 +102,7 @@ const yobOf=a=>String(a.birthdate||a.birthyear||a.yearofbirth||a.yob||"").slice(
 const nameOf=a=>a.fullname||[a.firstname,a.lastname].filter(Boolean).join(" ")||a.nametext||"";
 function favId(a){return a.swrid?String(a.swrid):"n:"+sl(a.lastname)+"-"+sl(a.firstname)+"|"+yobOf(a)}
 function isFav(a){if(a.swrid&&F.favs[String(a.swrid)])return true;const n="n:"+sl(a.lastname)+"-"+sl(a.firstname);return Object.keys(F.favs).some(k=>k.split("|")[0]===n)}
+function rosterKey(a){const R=roster(),k=sl(a.lastname)+"-"+sl(a.firstname);if(R[k])return k;if(!a.swrid)return null;const e=Object.entries(R).find(([,x])=>String(x.swrid||"")===String(a.swrid));return e?e[0]:null}
 function isMine(a){const R=roster(),k=sl(a.lastname)+"-"+sl(a.firstname);if(R[k])return true;return!!a.swrid&&Object.values(R).some(x=>String(x.swrid||"")===String(a.swrid))}
 
 /* ---------- favoris (synchronisés via le Google Sheet) ---------- */
@@ -179,14 +180,19 @@ function rowHtml(st,it){
   const{a,x,r,en}=it,k=st.id+"|"+it.eid+"|"+a.id,open=F.open.has(k),d=parseInt(x.distance,10);
   const hi=(r||en||{}).heatinfo||{},code=hi.code,heat=code==null||code===""?"":/^\d+$/.test(String(code))?"série "+code:"finale "+code;
   const where=[heat,(r||en).lane?"c. "+(r||en).lane:"",hi.time||""].filter(Boolean).join(" · ");
-  const club=clubName(st,a.clubid);
+  const club=clubName(st,a.clubid),src=r||en||{};
+  /* Repères : temps d'inscription, meilleur temps avant la compétition (carnet pour mes nageurs, sinon swimrankings). */
+  const ent=cs(src.entrytime),stroke=SR_STROKE[String(x.stroke)],mk=rosterKey(a);let pb=src.pbest?cs(src.pbest.swimtime):null;
+  if(mk&&typeof mppOf==="function"){const m=mppOf(mk,d,stroke,String(st.main.course)==="1"?"LCM":"SCM",st.main.startdate);if(m&&(pb==null||m.t<pb))pb=m.t}
+  const refs=[ent!=null?"Insc. "+tf(ent):"",pb!=null?"PB "+tf(pb):""].filter(Boolean).join(" · ");
   let right="",badges="",det="";
   if(r&&(r.swimtime||r.status)){
     const t=cs(r.swimtime),g=groupOf(st,it.eid,r.agegroupid),ok=okRows(g),place=+r.place,w=ok[0]?cs(ok[0].swimtime):null,s2=ok[1]?cs(ok[1].swimtime):null;
     const dq=isDq(r.status)||!(place>0);
     const toW=dq||t==null?null:place===1?(s2!=null?t-s2:null):(w!=null?t-w:null);
     right=dq?`<span class="pill dq">${h(RSTAT[r.status]||"NC")}</span>${t!=null?`<small>${tf(t)}</small>`:""}`
-      :`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>`;
+      :`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>${pb!=null?`<small>vs PB ${gap(t-pb)}</small>`:ent!=null?`<small>vs insc. ${gap(t-ent)}</small>`:""}`;
+    if(r.record)badges+=`<span class="pill" style="background:#fdf0c2;color:#8a5a00">${h(r.record)}</span>`;
     const q=/^[A-HRQ]$/.test(r.qualcode||"")?r.qualcode:"";
     if(q)badges+=`<span class="pill" style="background:var(--accent-soft);color:var(--accent)">${q==="R"?"Réserve":q==="Q"?"Qualif.":"Finale "+q}</span>`;
     if(r.flag&&r.flag.text==="PB")badges+=`<span class="pill">PB</span>`;
@@ -199,10 +205,10 @@ function rowHtml(st,it){
       const half=sp.find(z=>z[0]===d/2);
       det=`<div class="svdet">${sp.length>1?`<table class="splits"><thead><tr><th>m</th><th class="r">Passage</th><th class="r">Partiel</th><th class="r">vs ${place===1?"2e":"1er"}</th></tr></thead><tbody>${rows}</tbody></table>`:'<span class="muted">Pas de temps de passage publiés.</span>'}
         ${half&&t!=null&&d>=100?`<div class="lg2">1re moitié ${tf(half[1])} · 2e ${tf(t-half[1])} · différentiel ${gap(t-2*half[1])}</div>`:""}
-        <div class="lg2 muted">${[r.entrytime&&t!=null?"vs inscription "+gap(t-cs(r.entrytime)):"",r.pbest&&cs(r.pbest.swimtime)&&t!=null?"vs record perso "+gap(t-cs(r.pbest.swimtime)):"",r.reactiontime?"réaction "+h(String(r.reactiontime).replace(",",".").replace(/^\+/,"")):"",lead?(place===1?"2e : ":"1er : ")+h(lead.nametext||"")+" "+h(lead.swimtime||""):""].filter(Boolean).join(" · ")}</div>
+        <div class="lg2 muted">${[ent!=null&&t!=null?"vs inscription "+gap(t-ent):"",pb!=null&&t!=null?"vs PB "+gap(t-pb):"",r.reactiontime?"réaction "+h(String(r.reactiontime).replace(",",".").replace(/^\+/,"")):"",lead?(place===1?"2e : ":"1er : ")+h(lead.nametext||"")+" "+h(lead.swimtime||""):""].filter(Boolean).join(" · ")}</div>
         ${r.commentdsq?`<div class="lg2" style="color:var(--lane)">${h(r.commentdsq)}</div>`:""}</div>`}
-  }else right=en&&en.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(en.live)}</small>`:`<span class="muted">${en&&en.entrytime?"insc. "+h(en.entrytime):"à venir"}</span>`;
-  return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b>${badges}<small>${h([F.mode!=="club"?club:"",where].filter(Boolean).join(" · "))}</small></div><div class="svres">${right}</div></div>${det}`}
+  }else right=en&&en.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(en.live)}</small>`:`<span class="muted">à venir</span>`;
+  return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b>${badges}<small>${h([F.mode!=="club"?club:"",where].filter(Boolean).join(" · "))}</small>${refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}`}
 function rankHtml(st,eid){
   const R=st.res[eid];if(!R)return`<div class="svdet muted">Chargement du classement…</div>`;
   return(R.agegroups||[]).map(g=>{const ok=okRows(g),w=ok[0]?cs(ok[0].swimtime):null,rows=(g.results||[]).slice().sort((a,b)=>(+a.place>0?+a.place:999)-(+b.place>0?+b.place:999)||(a.lk??0)-(b.lk??0));
