@@ -114,7 +114,7 @@ async function waPbLoad(st,list){
   ls.set("sv-wapb",F.wapb);render()}
 
 /* ---------- état ---------- */
-const F={hideHeats:ls.get("sv-hideheats",false),wapb:ls.get("sv-wapb",{}),wapbPend:new Set(),meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
+const F={col:new Set(ls.get("sv-col",[])),hideHeats:ls.get("sv-hideheats",false),wapb:ls.get("sv-wapb",{}),wapbPend:new Set(),meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
   open:new Set(),rank:new Set(),favs:{},groups:null,groupsAt:0,found:ls.get("sv-found",{}),st:{},busy:false,q:"",manage:false};
 const db=()=>typeof S!=="undefined"&&S.db;
 function roster(){return typeof S!=="undefined"?S.athletes||{}:{}}
@@ -195,6 +195,9 @@ function itemsOf(st){
 
 /* ---------- rendu ---------- */
 /* « Séries » : masquer les séries (tours 2 et 99) pour ne garder que demi-finales, finales et épreuves classées au temps. Réglage gardé sur l'appareil. */
+/* « Tous » : le bouton Classement replie / déplie l'épreuve. Épreuves repliées gardées sur l'appareil. */
+const colKey=(st,eid)=>st.id+"|"+eid,isCol=(st,eid)=>F.col.has(colKey(st,eid));
+const colBtn=(st,eid)=>`<button class="cbtn" data-svcol="${h(colKey(st,eid))}" aria-pressed="${!isCol(st,eid)}">Classement ${isCol(st,eid)?"▸":"▾"}</button>`;
 const showEv=x=>!F.hideHeats||roundOf(x)!=="séries";
 const heatBtn=()=>`<button class="cbtn" data-svact="heats" aria-pressed="${!F.hideHeats}">${F.hideHeats?"Séries masquées":"Séries"}</button>`;
 function favBtn(st,a){const on=isFav(a),p={id:favId(a),n:nameOf(a),club:clubName(st,a.clubid),swrid:a.swrid||"",yob:yobOf(a)};
@@ -293,8 +296,8 @@ function render(){
   for(const[eid,{x,list}]of Object.entries(byEv).sort((p,q)=>tkey(p[1].x).localeCompare(tkey(q[1].x))||(+p[1].x.number)-(+q[1].x.number))){
     const d=parseInt(x.distance,10),R=st.res[eid],rk=F.rank.has(st.id+"|"+eid);
     list.sort((p,q)=>((+(p.r||{}).place>0?+p.r.place:999)-(+(q.r||{}).place>0?+q.r.place:999))||((p.en||{}).lk??0)-((q.en||{}).lk??0)||nameOf(p.a).localeCompare(nameOf(q.a),"fr"));
-    html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${d} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span><span style="flex:1"></span><button class="cbtn" data-svrank="${h(st.id+"|"+eid)}" aria-pressed="${rk}">Classement</button></div>
-      <div class="card">${list.map(it=>rowHtml(st,it)).join("")}</div>${rk?rankHtml(st,eid):""}</section>`}
+    html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${d} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span><span style="flex:1"></span>${F.mode==="all"?colBtn(st,eid):`<button class="cbtn" data-svrank="${h(st.id+"|"+eid)}" aria-pressed="${rk}">Classement</button>`}</div>
+      ${F.mode==="all"&&isCol(st,eid)?"":`<div class="card">${list.map(it=>rowHtml(st,it)).join("")}</div>${rk&&F.mode!=="all"?rankHtml(st,eid):""}`}</section>`}
   const op=new Set([...document.querySelectorAll("#viewSuivi details[open]")].map(x=>x.dataset.k));
   v.innerHTML=html;for(const x of v.querySelectorAll("details"))if(op.has(x.dataset.k))x.open=true}
 
@@ -305,15 +308,16 @@ function allSR(st,v,html){
   html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span>${heatBtn()}</div>`;
   for(const[eid,x]of evs.filter(([,x])=>x.date===F.day&&showEv(x)).sort((p,q)=>tkey(p[1]).localeCompare(tkey(q[1]))||(+p[1].number)-(+q[1].number))){
     const R=st.res[eid],has=R&&(R.agegroups||[]).some(g=>(g.results||[]).length);
-    html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${parseInt(x.distance,10)} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span></div>
-      <div class="card">${has?rankHtml(st,eid):'<div class="svdet muted">Pas encore de résultats.</div>'}</div></section>`}
+    html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${parseInt(x.distance,10)} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span><span style="flex:1"></span>${colBtn(st,eid)}</div>
+      ${isCol(st,eid)?"":`<div class="card">${has?rankHtml(st,eid):'<div class="svdet muted">Pas encore de résultats.</div>'}</div>`}</section>`}
   v.innerHTML=html}
 
 /* ---------- interactions ---------- */
 document.addEventListener("click",e=>{
   const v=document.getElementById("viewSuivi");if(!v||!v.contains(e.target))return;
   const fb=e.target.closest("[data-svfav]");if(fb){e.stopPropagation();toggleFav(JSON.parse(fb.dataset.svfav));return}
-  const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen],[data-svdel]");if(!b)return;
+  const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen],[data-svdel],[data-svcol]");if(!b)return;
+  if(b.dataset.svcol){const k=b.dataset.svcol;if(F.col.has(k))F.col.delete(k);else F.col.add(k);ls.set("sv-col",[...F.col].slice(-500));render();return}
   if(b.dataset.svdel){const st=F.st[F.meet];if(st){setClubs(st,clubsOf(st).filter(x=>String(x)!==b.dataset.svdel));if(st.wa)render();else refresh(true)}return}
   if(b.dataset.svmode){F.mode=b.dataset.svmode;ls.set("sv-mode",F.mode);F.manage=false;const st=F.st[F.meet];if(!(st||{}).wa)refresh(true);else if(F.mode!=="all")waPbLoad(st,selected(st)).catch(()=>{});render()}
   else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);else if(st&&F.mode==="all")refresh(true);render()}
