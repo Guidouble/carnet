@@ -737,7 +737,7 @@ function syncSeg(){
 }
 $("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.course)S.course=b.dataset.course;if(b.dataset.period)S.period=b.dataset.period;if(b.dataset.sort)S.sort=b.dataset.sort;S.open=null;saveUi();render()});
-function setView(v){S.view=v;
+function setView(v){S.view=v;try{sessionStorage.setItem("ct-view",v)}catch(e){}
   for(const[id,n]of[["tabAth","ath"],["tabTests","tests"],["tabComp","comp"],["tabSuivi","suivi"]])$(id).setAttribute("aria-pressed",v===n);
   $("viewAth").hidden=v!=="ath";$("viewTests").hidden=v!=="tests";$("viewComp").hidden=v!=="comp";$("viewSuivi").hidden=v!=="suivi";
   $("filters").hidden=v==="tests"||v==="comp"||v==="suivi";$("sortWrap").hidden=v!=="ath";render()}
@@ -1120,6 +1120,8 @@ function refreshNoteBoxes(){document.querySelectorAll("#viewComp .nbox").forEach
     C.notes=n;if(S.view==="comp")refreshNoteBoxes();else if(S.view==="ath")renderAth()},e=>console.warn(e));
 })();
 syncSeg();
+/* Rechargement (geste « tirer pour actualiser ») : on reste dans l'onglet ouvert. Une nouvelle ouverture de l'appli repart sur Compétition. */
+try{const v0=sessionStorage.getItem("ct-view");if(v0&&v0!=="comp"&&["ath","tests","suivi"].includes(v0))setView(v0)}catch(e){}
 if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 
