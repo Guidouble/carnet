@@ -24,11 +24,14 @@ const today=()=>iso(new Date()),shift=n=>iso(new Date(Date.now()+n*864e5));
 const dshort=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-CH",{weekday:"short",day:"2-digit",month:"2-digit"});
 const tkey=x=>(x.date||"")+" "+(/^\d{1,2}:\d\d/.test(x.time||"")?x.time.padStart(5,"0"):"99:99");
 const roundOf=x=>{const r=String(x.round||"");return r==="8"||r==="9"?"finale":/^[3-7]$/.test(r)?"demi-finale":r==="2"||r==="99"?"séries":""};
+/* Délai maximal d'une requête : une requête sans réponse bloquait l'onglet sur « Chargement… » jusqu'au redémarrage de l'appli. */
+const tmo=ms=>typeof AbortSignal!=="undefined"&&AbortSignal.timeout?AbortSignal.timeout(ms):undefined;
+const errMsg=e=>e&&(e.name==="TimeoutError"||e.name==="AbortError")?"pas de réponse du serveur (délai dépassé)":e&&/fetch|network|load failed/i.test(e.message||"")?"hors ligne":(e&&e.message)||"hors ligne";
 async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
 
 /* ---------- source : live.swimrankings.net ---------- */
 const SRC={
-  async get(p){const r=await fetch(API+p,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()},
+  async get(p){const r=await fetch(API+p,{cache:"no-cache",signal:tmo(15000)});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()},
   meets(){return this.get("/index.php?Cmd=Meets").then(j=>j.meetgroups||[])},
   file(id,f){return this.get(`/meets/${id}/${f}.json`)},
   link(id){return`https://live.swimrankings.net/${id}/`}
@@ -39,7 +42,7 @@ const SRC={
 const WA={
   async get(path){const c=typeof Store!=="undefined"&&Store.config&&Store.config();
     if(!c)throw new Error("connecte d'abord la synchronisation : le relais Apps Script est nécessaire");
-    const r=await fetch(c.url+"?a=wa&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store"});const j=await r.json();
+    const r=await fetch(c.url+"?a=wa&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store",signal:tmo(45000)});const j=await r.json();
     if(j&&j.ping)throw new Error("l'Apps Script n'a pas encore le relais World Aquatics (à mettre à jour)");
     if(j&&j.ok===false)throw new Error(j.error==="cle"?"clé refusée par l'Apps Script":"relais : "+j.error);return j},
   async list(force){if(!force&&F.waList&&Date.now()-F.waAt<60000)return F.waList;
@@ -52,9 +55,10 @@ const WA_GENDER={Women:"2",Men:"1",Mixed:"3"};
 const cap=s=>String(s||"").toLowerCase().replace(/(^|[\s'-])\S/g,c=>c.toUpperCase());
 const hmLocal=u=>{if(!u)return"";const d=new Date(/Z$/.test(u)?u:u+"Z");return isNaN(d)?"":d.toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit"})};
 /* Fichier d'une épreuve World Aquatics → même forme que les fichiers swimrankings (events, res, ath) pour réutiliser l'affichage. */
-function buildWA(st){
-  st.events={};st.res={};st.ath={};st.clubs={};st.agegroups={};const ath={};let n=0;
-  for(const[did,j]of Object.entries(st.disc).sort((a,b)=>String(a[1].DisciplineCode).localeCompare(String(b[1].DisciplineCode)))){
+/* Construit dans un objet neuf puis remplace d'un coup ; une épreuve au format inattendu est ignorée (signalée en console) au lieu de vider toute la journée. */
+function buildWA(st0){
+  const st={id:st0.id,disc:st0.disc,events:{},res:{},ath:{},clubs:{},agegroups:{}};const ath={};let n=0;
+  for(const[did,j]of Object.entries(st.disc).sort((a,b)=>String(a[1].DisciplineCode).localeCompare(String(b[1].DisciplineCode)))){try{
     const name=j.DisciplineName||"";if(/relay/i.test(name))continue;
     const dist=+((name.match(/(\d+)m/)||[])[1]||0),stroke=(WA_STROKE.find(([k])=>name.includes(k))||[])[1];if(!dist||!stroke)continue;
     const ph={};for(const u of j.Heats||[]){const p=ph[u.PhaseCode]||(ph[u.PhaseCode]={units:[],sum:null});if(u.IsSummary)p.sum=u;else p.units.push(u)}
@@ -64,7 +68,7 @@ function buildWA(st){
       st.events[eid]={id:eid,number:"",distance:String(dist),stroke,gender:WA_GENDER[j.Gender]||"",round:code==="900"?"2":code==="200"?"5":timed?"1":"8",date:u0.Date,time:hmLocal(u0.UtcDateTime),isrelay:false,dname:name};
       const rank={};if(p.sum)for(const r of p.sum.Results||[])rank[r.PersonId]=r;
       const rows=[];
-      for(const u of p.units){const hc=p.units.length>1?String((u.Name.match(/(\d+)$/)||[])[1]||""):"A";
+      for(const u of p.units){const hc=p.units.length>1?String((String(u.Name||"").match(/(\d+)$/)||[])[1]||""):"A";
         for(const r of u.Results||[]){const aid=r.PersonId||r.ResultId;if(!aid)continue;
           ath[aid]=ath[aid]||{id:aid,lastname:cap(r.LastName),firstname:r.FirstName||"",clubid:r.NAT||"",swrid:""};st.clubs[r.NAT]={id:r.NAT,name:r.NAT};
           const f=st.ath[aid]||(st.ath[aid]={results:[],entries:[]});
@@ -77,8 +81,9 @@ function buildWA(st){
             rows.push({athleteid:aid,place:0,swimtime:"",nametext:cap(r.LastName)+", "+(r.FirstName||""),clubname:r.NAT,clubid:r.NAT,qualcode:"",status:"",live,lk})}}}
       /* Épreuve classée au temps sans récapitulatif : rang calculé sur toutes les séries. */
       if(!p.sum&&p.units.length>1){const ok=rows.filter(x=>!x.status&&cs(x.swimtime)!=null).sort((a,b)=>cs(a.swimtime)-cs(b.swimtime));ok.forEach((x,i)=>{x.place=i+1;const fr=st.ath[x.athleteid].results.find(y=>y.eventid===eid);if(fr)fr.place=i+1})}
-      st.res[eid]={status:off?5:started?3:0,agegroups:[{id:1,name:"",results:rows}]};n++}}
-  st.athletes=Object.values(ath);st.myClub="SUI"}
+      st.res[eid]={status:off?5:started?3:0,agegroups:[{id:1,name:"",results:rows}]};n++}
+    }catch(e){console.error("Suivi : épreuve World Aquatics ignorée",did,e)}}
+  Object.assign(st0,{events:st.events,res:st.res,ath:st.ath,clubs:st.clubs,agegroups:st.agegroups,athletes:Object.values(ath),myClub:"SUI"})}
 async function refreshWA(st,force){
   const cid=st.id.slice(3),list=await WA.list(force),c=list.find(x=>String(x.id)===cid);if(!c)throw new Error("compétition absente de la liste World Aquatics");
   st.wa=true;st.sched=(c.schedule||[]).filter(s=>s.sportCode==="SW");st.days=[...new Set(st.sched.map(s=>s.date))].sort();
@@ -136,10 +141,14 @@ async function groups(){if(F.groups&&Date.now()-F.groupsAt<600000)return F.group
 const inWin=x=>x.enddate>=shift(-3)&&x.startdate<=shift(7);
 function nations(){const n=new Set(["SUI",F.nation]);if(typeof S!=="undefined")for(const w of S.swims||[])if(w.meet&&w.meet.nation&&(w.meet.date||"")>=shift(-365))n.add(w.meet.nation);return n}
 /* Une fois toutes les 6 h : compte, pour chaque compétition proche des pays suivis, mes nageurs et mes favoris inscrits. */
+/* Pas de recherche tant que la liste des nageurs n'est pas chargée (démarrage de l'appli directement dans Suivi) :
+   sinon un résultat vide était gardé 6 h. Une recherche faite avec une autre liste de nageurs est refaite. */
+const rosterN=()=>Object.keys(roster()).length;
 async function scan(force){
-  if(!force&&Date.now()-(F.found._at||0)<6*3600e3)return;
+  const nR=rosterN();if(!nR&&!Object.keys(F.favs).length)return;
+  if(!force&&Date.now()-(F.found._at||0)<6*3600e3&&F.found._r===nR)return;
   const gs=await groups(),nat=nations(),cand=gs.filter(g=>nat.has(g.code)).flatMap(g=>(g.meets||[]).map(m=>({...m,nat:g.code}))).filter(inWin);
-  const out={_at:Date.now()};
+  const out={_at:Date.now(),_r:nR};
   await pool(cand,4,async m=>{const ath=arr(await SRC.file(m.id,"athletes"));let mine=0,fav=0;for(const a of ath){if(isMine(a))mine++;if(isFav(a))fav++}
     if(mine||fav)out[m.id]={mine,fav}});
   F.found=out;ls.set("sv-found",out)}
@@ -151,8 +160,11 @@ async function loadMeet(id){const st=stOf(id);if(st.main)return st;
   if(!main)throw new Error("compétition introuvable");
   Object.assign(st,{main,events:events||{},agegroups:agegroups||{},athletes:arr(athletes),clubs:{}});
   for(const c of arr(clubs))st.clubs[String(c.id)]=c;
-  const cnt={};for(const a of st.athletes)if(isMine(a))cnt[a.clubid]=(cnt[a.clubid]||0)+1;
-  st.myClub=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;return st}
+  myClubOf(st);return st}
+/* Club des nageurs du carnet, recalculé quand la liste des nageurs change (elle peut arriver après les données de la compétition). */
+function myClubOf(st){if(st.wa)return st.myClub;const n=rosterN();if(st._mcN===n)return st.myClub;
+  const cnt={};for(const a of st.athletes||[])if(isMine(a))cnt[a.clubid]=(cnt[a.clubid]||0)+1;
+  st.myClub=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;st._mcN=n;return st.myClub}
 const clubName=(st,id)=>{const c=st.clubs[String(id)];return c?(c.name||c.shortname||c.code||""):""};
 /* Clubs (swimrankings) ou pays (international) choisis dans « Clubs / Pays » : plusieurs à la fois. */
 const clubsOf=st=>ls.get("sv-clubs-"+(st.wa?"wa":st.id),[]);
@@ -160,17 +172,19 @@ const setClubs=(st,a)=>ls.set("sv-clubs-"+(st.wa?"wa":st.id),a);
 function selected(st){
   if(F.mode==="fav")return st.athletes.filter(isFav);
   if(F.mode==="all")return st.wa?st.athletes:[];
-  if(F.mode==="club")return st.myClub?st.athletes.filter(a=>String(a.clubid)===String(st.myClub)):[];
+  if(F.mode==="club"){const mc=myClubOf(st);return mc?st.athletes.filter(a=>String(a.clubid)===String(mc)):[]}
   const set=new Set(clubsOf(st).map(String));return st.athletes.filter(a=>set.has(String(a.clubid)))}
 const liveNow=st=>st&&st.main&&+st.main.status!==5&&today()>=st.main.startdate&&today()<=(st.main.enddate||st.main.startdate);
 async function refresh(force){
-  const id=F.meet;if(!id||F.busy)return;F.busy=true;const st=stOf(id);
+  const id=F.meet;if(!id||(F.busy&&Date.now()-F.busyAt<90000))return;F.busy=true;F.busyAt=Date.now();const st=stOf(id);
   try{if(id.startsWith("wa:")){await refreshWA(st,force);st.lastOk=Date.now();st.err=null;F.busy=false;render();if(F.mode!=="all")waPbLoad(st,selected(st)).catch(()=>{});return}
     await loadMeet(id);
+    /* Nageurs suivis au moment de la lecture : si la liste change (nageurs du carnet ou favoris chargés après coup), l'affichage relance une lecture. */
+    const list=F.mode==="all"?[]:selected(st);st.usedSel=list.map(a=>a.id).join(",");
     const lh=await SRC.file(id,"lastHeat").catch(()=>null);st.main=await SRC.file(id,"main").catch(()=>st.main);
-    const stamp=[st.main.lastupdate,lh&&lh.lastupdate,F.mode,clubsOf(st).join(","),F.mode==="all"?F.day:""].join("|");
+    const stamp=[st.main.lastupdate,lh&&lh.lastupdate,F.mode,st.usedSel,F.mode==="all"?F.day:""].join("|");
     if(force||stamp!==st.stamp){
-      const list=selected(st),fs=await pool(list,6,a=>SRC.file(id,"athletes/"+a.id));list.forEach((a,i)=>{if(fs[i])st.ath[a.id]=fs[i]});
+      const fs=await pool(list,6,a=>SRC.file(id,"athletes/"+a.id));list.forEach((a,i)=>{if(fs[i])st.ath[a.id]=fs[i]});
       const ev=new Set();for(const a of list){const f=st.ath[a.id];if(f)for(const r of f.results||[])ev.add(String(r.eventid))}
       for(const e of F.rank)if(e.startsWith(id+"|"))ev.add(e.split("|")[1]);
       if(F.mode==="all"){const d=F.day||today();for(const[e,x]of Object.entries(st.events||{}))if(x&&typeof x==="object"&&!x.isrelay&&x.date===d)ev.add(String(e))}
@@ -178,7 +192,7 @@ async function refresh(force){
       const rr=await pool(need,6,e=>SRC.file(id,"results/"+e));need.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
       st.stamp=stamp}
     st.lastOk=Date.now();st.err=null}
-  catch(e){st.err=e.message||"hors ligne"}
+  catch(e){st.err=errMsg(e)}
   F.busy=false;render()}
 
 /* ---------- calculs d'une course ---------- */
@@ -248,18 +262,18 @@ function head(st){
   const found=Object.entries(F.found).filter(([k])=>k!=="_at").map(([id,c])=>({id,c,m:gs.flatMap(x=>x.meets||[]).find(y=>String(y.id)===id)})).filter(x=>x.m);
   const lbl=(m,c)=>`${h(m.name)} · ${h(m.city)} · ${dshort(m.startdate)}${c?` (${[c.mine?c.mine+" LA":"",c.fav?c.fav+" ★":""].filter(Boolean).join(", ")})`:""}`;
   const opts=(found.length?`<optgroup label="Où sont mes nageurs et favoris">${found.map(x=>`<option value="${h(x.id)}"${String(F.meet)===x.id?" selected":""}>${lbl(x.m,x.c)}</option>`).join("")}</optgroup>`:"")+
-    `<optgroup label="${h(g?g.name:F.nation)}">${here.map(m=>`<option value="${h(m.id)}"${String(F.meet)===String(m.id)?" selected":""}>${lbl(m,F.found[m.id])}</option>`).join("")}</optgroup>`;
+    `<optgroup label="${h(g?g.name:F.nation)}">${here.filter(m=>!found.some(x=>x.id===String(m.id))).map(m=>`<option value="${h(m.id)}"${String(F.meet)===String(m.id)?" selected":""}>${lbl(m,F.found[m.id])}</option>`).join("")}</optgroup>`;
   const clubs=st&&st.main?Object.values(st.clubs).sort((a,b)=>(a.name||"").localeCompare(b.name||"","fr")):[];
   const intl=F.nation==="INT",wa=st&&st.wa;
   const waOpts=(F.waList||[]).map(c=>`<option value="wa:${h(c.id)}"${String(F.meet)==="wa:"+c.id?" selected":""}>${h(c.officialName)} · ${h((c.location||{}).city||"")} · ${dshort(String(c.venueDateFrom).slice(0,10))}</option>`).join("");
   return`<div class="ctl"><span><label class="l" for="svNat">Pays</label><select id="svNat" class="tsel"><option value="INT"${intl?" selected":""}>International (World Aquatics)</option>${gs.map(x=>`<option value="${h(x.code)}"${x.code===F.nation?" selected":""}>${h(x.name)}</option>`).join("")}</select></span>
-    <span style="flex:1;min-width:0"><label class="l" for="svMeet">Compétition</label><select id="svMeet" class="tsel" style="max-width:100%"><option value="">Choisir…</option>${intl?(waOpts||(F.waErr?"":"<option disabled>Chargement…</option>")):opts}</select></span></div>
+    <span style="flex:1 1 220px;min-width:0"><label class="l" for="svMeet">Compétition</label><select id="svMeet" class="tsel" style="width:100%;max-width:100%"><option value="">Choisir…</option>${intl?(waOpts||(F.waErr?"":"<option disabled>Chargement…</option>")):opts}</select></span></div>
   ${st&&st.main?`<div class="ctl"><span class="seg" role="group" aria-label="Qui suivre"><button data-svmode="club" aria-pressed="${F.mode==="club"}">${wa?"Suisse":"Mon club"}</button><button data-svmode="fav" aria-pressed="${F.mode==="fav"}">Favoris ${Object.keys(F.favs).length?"("+Object.keys(F.favs).length+")":""}</button><button data-svmode="other" aria-pressed="${F.mode==="other"}">${wa?"Pays":"Clubs"}</button><button data-svmode="all" aria-pressed="${F.mode==="all"}">Tous</button></span>
     ${F.mode==="other"?(()=>{const sel=clubsOf(st).map(String),cn=id=>((st.clubs[id]||{}).name||id);return`<span style="display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center">${sel.map(id=>`<button class="cbtn" aria-pressed="true" data-svdel="${h(id)}">${h(cn(id))} ✕</button>`).join("")}<select id="svClub" class="tsel"><option value="">+ ${wa?"Ajouter un pays":"Ajouter un club"}</option>${clubs.filter(c=>!sel.includes(String(c.id))).map(c=>`<option value="${h(c.id)}">${h(c.name||c.code)}</option>`).join("")}</select></span>`})():""}
     ${F.mode==="fav"?`<button class="btn ghost" data-svact="manage" style="padding:4px 10px">${F.manage?"Fermer":"Gérer / ajouter"}</button>`:""}</div>`:""}`}
 function bar(st){const on=liveNow(st);const when=st.lastOk?new Date(st.lastOk).toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
   return`<div class="card" style="padding:8px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:50%;background:${st.err?"var(--lane)":on?"var(--good)":"var(--muted)"}"></i><b>${h(st.main.name)}</b></span>
-    <span class="muted">${h(st.main.city)} · ${String(st.main.course)==="1"?"50 m":"25 m"} · ${st.err?"hors ligne":on?"en direct, vérifié à "+when:+st.main.status===5?"terminée":"données de "+when}</span><span style="flex:1"></span>
+    <span class="muted">${h(st.main.city)} · ${String(st.main.course)==="1"?"50 m":"25 m"} · ${st.err?h(st.err)+(st.lastOk?" · données de "+when:""):on?"en direct, vérifié à "+when:+st.main.status===5?"terminée":"données de "+when}</span><span style="flex:1"></span>
     <button class="btn ghost" data-svact="now" style="padding:4px 10px">Actualiser</button><a class="muted" style="font-size:13px" target="_blank" rel="noopener" href="${h(st.wa?WA.link(st.id.slice(3)):SRC.link(st.id))}">source ↗</a></div>`}
 function manageHtml(st){
   const q=sl(F.q),hits=q.length>=2?st.athletes.filter(a=>sl(nameOf(a)).includes(q)||sl((a.lastname||"")+" "+(a.firstname||"")).includes(q)).slice(0,10):[];
@@ -267,27 +281,34 @@ function manageHtml(st){
   return`<div class="card" style="padding:10px 14px;margin-bottom:12px"><input id="svQ" class="tsel" placeholder="Chercher un nageur de cette compétition" value="${h(F.q)}" style="width:100%">
     ${hits.map(a=>`<div class="svrow">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b><small>${h(clubName(st,a.clubid))}${yobOf(a)?" · "+yobOf(a):""}</small></div></div>`).join("")}
     ${favs.length?`<div class="sesslbl" style="margin-top:10px">Mes favoris</div>${favs.map(([id,f])=>`<div class="svrow"><button class="svstar on" data-svfav="${h(JSON.stringify({id,...f}))}" aria-label="Retirer">★</button><div class="svwho"><b>${h(f.n)}</b><small>${h(f.club)}${f.yob?" · "+h(f.yob):""}</small></div></div>`).join("")}`:'<p class="muted" style="margin:8px 0 0">Touche ☆ à côté d’un nageur, ici ou dans un classement, pour le suivre dans toutes les compétitions.</p>'}</div>`}
+/* Une erreur d'affichage laissait l'onglet figé sans explication : elle est maintenant affichée, avec un bouton pour repartir de zéro. */
 function render(){
+  try{render0()}catch(e){console.error("Suivi :",e);const v=document.getElementById("viewSuivi");
+    if(v)v.innerHTML=`<div class="card empty-state"><b>Erreur d'affichage</b>${h(String(e&&e.message||e))}<div style="margin-top:10px"><button class="btn ghost" data-svact="reset">Réessayer</button></div></div>`}}
+function render0(){
   const v=document.getElementById("viewSuivi");if(!v||typeof S==="undefined"||S.view!=="suivi")return;
   if(v.contains(document.activeElement)&&document.activeElement.id==="svQ"&&render.keepQ)return;
   const st=F.meet&&F.st[F.meet];
+  /* Liste des nageurs arrivée après coup : refaire la recherche des compétitions. */
+  if(F.groups&&!F.scanning&&rosterN()&&F.found._r!==rosterN()&&Date.now()-(F.scanTry||0)>60000){F.scanning=true;F.scanTry=Date.now();scan().catch(()=>{}).finally(()=>{F.scanning=false;render()})}
   if(!F.groups){v.innerHTML=`<div class="card empty-state"><b>Chargement des compétitions…</b></div>`;groups().then(()=>{render();scan().then(render).catch(()=>{})}).catch(()=>{v.innerHTML=`<div class="card empty-state"><b>Hors ligne</b>La liste des compétitions n'a pas pu être chargée.</div>`});return}
   if(!F.meet&&F.nation!=="INT"){const ids=Object.keys(F.found).filter(k=>k!=="_at"),all=F.groups.flatMap(x=>x.meets||[]),ms=ids.map(id=>all.find(m=>String(m.id)===id)).filter(Boolean).sort((a,b)=>Math.abs(Date.parse(a.startdate)-Date.now())-Math.abs(Date.parse(b.startdate)-Date.now()));
     if(ms[0]){F.meet=String(ms[0].id);return render()}}
   if(F.nation==="INT"&&!F.waList&&!F.waErr&&!F.waBusy){F.waBusy=true;WA.list().then(()=>{F.waBusy=false;render()},e=>{F.waBusy=false;F.waErr=e.message;render()})}
   let html=head(st);
-  if(F.nation==="INT"&&F.waErr&&!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}</div>`;return}
+  if(F.nation==="INT"&&F.waErr&&!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}<div style="margin-top:10px"><button class="btn ghost" data-svact="retrywa">Réessayer</button></div></div>`;return}
   if(!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`;return}
   if(st&&!st.main&&st.err){v.innerHTML=html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`;return}
   if(!st||!st.main){v.innerHTML=html+`<div class="card empty-state"><b>Chargement…</b></div>`;if(!F.busy)refresh(true);return}
   html+=bar(st);if(F.mode==="fav"&&F.manage)html+=manageHtml(st);
   if(F.mode==="all"&&!st.wa)return allSR(st,v,html);
+  if(!st.wa&&!F.busy&&st.lastOk&&selected(st).map(a=>a.id).join(",")!==st.usedSel)refresh(false);
   const its=itemsOf(st),days=st.wa?st.days:[...new Set(its.map(i=>i.x.date))].sort();
   if(st.wa&&!its.filter(i=>i.x.date===F.day).length){
     if(!days.includes(F.day))F.day=days[0];
     const why=F.mode==="fav"?"Aucun de tes favoris ne nage ce jour-là.":F.mode==="club"?"Pas de nageur suisse ce jour-là.":F.mode==="all"?"Pas d'épreuve ce jour-là.":clubsOf(st).length?"Personne de ces pays ce jour-là.":"Ajoute un ou plusieurs pays.";
     v.innerHTML=html+`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span>${heatBtn()}</div><div class="card empty-state">${h(why)}</div>`;return}
-  if(!its.length){const why=F.mode==="fav"?(Object.keys(F.favs).length?"Aucun de tes favoris n'est inscrit à cette compétition.":"Tu n'as pas encore de favoris : « Gérer / ajouter » ou ☆ dans un classement."):F.mode==="club"?(st.myClub?"Pas encore de données pour ton club.":"Aucun nageur du carnet n'est inscrit à cette compétition."):clubsOf(st).length?"Pas d'inscription publiée pour ces clubs.":"Ajoute un ou plusieurs clubs.";
+  if(!its.length){const why=F.mode==="fav"?(Object.keys(F.favs).length?"Aucun de tes favoris n'est inscrit à cette compétition.":"Tu n'as pas encore de favoris : « Gérer / ajouter » ou ☆ dans un classement."):F.mode==="club"?(myClubOf(st)?(F.busy?"Chargement…":"Pas encore de données pour ton club."):rosterN()?"Aucun nageur du carnet n'est inscrit à cette compétition.":"Chargement des nageurs du carnet…"):clubsOf(st).length?"Pas d'inscription publiée pour ces clubs.":"Ajoute un ou plusieurs clubs.";
     v.innerHTML=html+`<div class="card empty-state">${h(why)}</div>`;return}
   if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
   html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span>${heatBtn()}</div>`;
@@ -306,6 +327,7 @@ function allSR(st,v,html){
   const evs=Object.entries(st.events||{}).filter(([,x])=>x&&typeof x==="object"&&!x.isrelay&&x.date),days=[...new Set(evs.map(([,x])=>x.date))].sort();
   if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
   html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span>${heatBtn()}</div>`;
+  if(!evs.some(([,x])=>x.date===F.day&&showEv(x)))html+=`<div class="card empty-state">${F.hideHeats?"Pas de demi-finale ni de finale ce jour-là. Touche « Séries masquées » pour voir les séries.":"Pas d'épreuve ce jour-là."}</div>`;
   for(const[eid,x]of evs.filter(([,x])=>x.date===F.day&&showEv(x)).sort((p,q)=>tkey(p[1]).localeCompare(tkey(q[1]))||(+p[1].number)-(+q[1].number))){
     const R=st.res[eid],has=R&&(R.agegroups||[]).some(g=>(g.results||[]).length);
     html+=`<section class="svev"><div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${parseInt(x.distance,10)} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":" · en cours"):""}</span><span style="flex:1"></span>${colBtn(st,eid)}</div>
@@ -322,7 +344,9 @@ document.addEventListener("click",e=>{
   if(b.dataset.svmode){F.mode=b.dataset.svmode;ls.set("sv-mode",F.mode);F.manage=false;const st=F.st[F.meet];if(!(st||{}).wa)refresh(true);else if(F.mode!=="all")waPbLoad(st,selected(st)).catch(()=>{});render()}
   else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);else if(st&&F.mode==="all")refresh(true);render()}
   else if(b.dataset.svrank){const k=b.dataset.svrank;if(F.rank.has(k))F.rank.delete(k);else{F.rank.add(k);const[id,eid]=k.split("|"),st=F.st[id];if(st&&!st.wa&&!st.res[eid])SRC.file(id,"results/"+eid).then(j=>{st.res[eid]=j;render()}).catch(()=>{})}render()}
-  else if(b.dataset.svact==="now")refresh(true);
+  else if(b.dataset.svact==="now"){F.waErr=null;refresh(true)}
+  else if(b.dataset.svact==="retrywa"){F.waErr=null;F.waList=null;F.waAt=0;render()}
+  else if(b.dataset.svact==="reset"){F.waErr=null;F.waList=null;F.waAt=0;F.busy=false;if(F.meet)delete F.st[F.meet];render()}
   else if(b.dataset.svact==="manage"){F.manage=!F.manage;render()}
   else if(b.dataset.svact==="heats"){F.hideHeats=!F.hideHeats;ls.set("sv-hideheats",F.hideHeats);render()}
   else if(b.dataset.svopen){const k=b.dataset.svopen;if(F.open.has(k))F.open.delete(k);else{F.open.add(k);const st=F.st[F.meet],aid=k.split("|").pop();if(st&&st.wa){const a=st.athletes.find(y=>String(y.id)===aid);if(a)waPbLoad(st,[a]).catch(()=>{})}}render()}});
@@ -341,7 +365,7 @@ setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!
 /* Tirer vers le bas : le geste du navigateur rechargerait toute l'appli (retour au premier onglet, 15 s de rechargement).
    Il est désactivé (overscroll-behavior) et remplacé par une actualisation de l'onglet ouvert. */
 async function pullRefresh(){try{
-  if(S.view==="suivi"){F.waAt=0;await refresh(false)}
+  if(S.view==="suivi"){F.waAt=0;if(F.waErr){F.waErr=null;F.waList=null;render()}await refresh(false)}
   else if(S.view==="comp"){const b=document.querySelector('[data-live-act="now"]');if(b)b.click();if(typeof Store!=="undefined"&&Store.syncNow)Store.syncNow()}
   else if(typeof Store!=="undefined"&&Store.syncNow)Store.syncNow()}catch(e){}}
 {const c=document.createElement("style");c.textContent=`html,body{overscroll-behavior-y:contain}#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translate(-50%,-70px);transition:transform .15s;z-index:30;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none}`;document.head.appendChild(c);
