@@ -17,6 +17,8 @@ function cs(s){if(s==null)return null;s=String(s).trim().split(/\s+/)[0].replace
   const m=s.match(/^(?:(\d+):)?(\d{1,2})\.(\d{1,2})$/);return m?(+(m[1]||0)*60+ +m[2])*100+ +m[3].padEnd(2,"0"):null}
 const tf=c=>{if(c==null)return"—";const m=Math.floor(c/6000),s=(c%6000)/100;return m?`${m}:${s.toFixed(2).padStart(5,"0")}`:s.toFixed(2)};
 const gap=d=>d==null||Number.isNaN(d)?"":`<span class="dlt" style="color:${d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)"}">${d<0?"−":d>0?"+":"±"}${tf(Math.abs(d))}</span>`;
+const pctTxt=(d,base)=>base?`(${d>0?"+":d<0?"−":"±"}${Math.abs(100*d/base).toFixed(1)} %)`:"";
+const nmLink=(id,txt)=>id==null||id===""?h(txt):`<span class="svname" data-svath="${h(id)}">${h(txt)}</span>`;
 const arr=x=>Array.isArray(x)?x:Object.values(x||{}).filter(v=>v&&typeof v==="object"&&v.id!=null);
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const iso=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
@@ -122,7 +124,8 @@ async function refreshWA(st,force){
   st.main={name:c.officialName,city:(c.location||{}).city||"",course:/25m/.test(c.officialName)?"2":"1",startdate:String(c.venueDateFrom).slice(0,10),enddate:String(c.venueDateTo).slice(0,10),status:all5?5:3,lastupdate:""};
   st.disc=st.disc||{};
   if(!st.days.includes(F.day))F.day=st.days.includes(today())?today():st.days.find(d=>d>=today())||st.days[st.days.length-1];
-  const ids=[...new Set(st.sched.filter(s=>s.date===F.day).map(s=>s.disciplineId))];
+  /* Fiche nageur ouverte : épreuves de tous les jours (relues ensuite seulement si leur statut change). */
+  const ids=[...new Set(st.sched.filter(s=>st.allDays||s.date===F.day).map(s=>s.disciplineId))];
   /* Ne relire une épreuve que si son statut au programme a changé ou si elle est en cours (LIVE) : les listes de départ ne bougent pas. */
   st.sig=st.sig||{};const sig=id=>st.sched.filter(s=>s.disciplineId===id).map(s=>s.name+":"+s.resultStatus).join(",");
   const need=ids.filter(id=>force||!st.disc[id]||st.sig[id]!==sig(id)||/LIVE/.test(sig(id)));
@@ -151,7 +154,7 @@ async function waPbLoad(st,list){
 
 /* ---------- état ---------- */
 const F={col:new Set(ls.get("sv-col",[])),hideHeats:ls.get("sv-hideheats",false),wapb:ls.get("sv-wapb",{}),wapbPend:new Set(),meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
-  open:new Set(),rank:new Set(),favs:{},groups:null,groupsAt:0,found:ls.get("sv-found",{}),st:{},busy:false,q:"",manage:false};
+  open:new Set(),rank:new Set(),frank:new Set(),ath:null,favs:{},groups:null,groupsAt:0,found:ls.get("sv-found",{}),st:{},busy:false,q:"",manage:false};
 const db=()=>typeof S!=="undefined"&&S.db;
 function roster(){return typeof S!=="undefined"?S.athletes||{}:{}}
 const yobOf=a=>String(a.birthdate||a.birthyear||a.yearofbirth||a.yob||"").slice(0,4);
@@ -227,6 +230,7 @@ async function refresh(force){
       const rr=await pool(need,6,e=>SRC.file(id,"results/"+e));need.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
       st.stamp=stamp}
     await loadHeats(st,heatIds(st,list));
+    if(F.ath&&F.ath.meet===id)await athLoad(st,F.ath.id,true,true);
     st.lastOk=Date.now();st.err=null}
   catch(e){st.err=errMsg(e)}
   F.busy=false;render()}
@@ -280,12 +284,11 @@ async function dayLoad(st){if(!st||st.wa||!st.main)return;const list=F.mode==="a
   const ids=[...relayIds(st,list)].filter(e=>!st.res[e]);
   const rr=await pool(ids,6,e=>SRC.file(st.id,"results/"+e));ids.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
   await loadHeats(st,heatIds(st,list));render()}
-function itemsOf(st){
-  const out=[];
-  for(const a of selected(st)){const f=st.ath[a.id];if(!f)continue;const done=new Set();
-    for(const r of f.results||[]){const x=st.events[r.eventid];if(!x||x.isrelay)continue;done.add(String(r.eventid));out.push({a,x,eid:String(r.eventid),r})}
-    for(const en of f.entries||[]){const x=st.events[en.eventid];if(!x||x.isrelay||done.has(String(en.eventid)))continue;out.push({a,x,eid:String(en.eventid),en})}}
+function itemsFor(st,a){const out=[],f=st.ath[a.id];if(!f)return out;const done=new Set();
+  for(const r of f.results||[]){const x=st.events[r.eventid];if(!x||x.isrelay)continue;done.add(String(r.eventid));out.push({a,x,eid:String(r.eventid),r})}
+  for(const en of f.entries||[]){const x=st.events[en.eventid];if(!x||x.isrelay||done.has(String(en.eventid)))continue;out.push({a,x,eid:String(en.eventid),en})}
   return out}
+function itemsOf(st){return selected(st).flatMap(a=>itemsFor(st,a))}
 
 /* ---------- rendu ---------- */
 /* « Séries » : masquer les séries (tours 2 et 99) pour ne garder que demi-finales, finales et épreuves classées au temps. Réglage gardé sur l'appareil. */
@@ -296,11 +299,11 @@ const showEv=x=>!F.hideHeats||roundOf(x)!=="séries";
 const heatBtn=()=>`<button class="cbtn" data-svact="heats" aria-pressed="${!F.hideHeats}">${F.hideHeats?"Séries masquées":"Séries"}</button>`;
 function favBtn(st,a){const on=isFav(a),p={id:favId(a),n:nameOf(a),club:clubName(st,a.clubid),swrid:a.swrid||"",yob:yobOf(a)};
   return`<button class="svstar${on?" on":""}" data-svfav="${h(JSON.stringify(p))}" aria-label="${on?"Retirer des favoris":"Ajouter aux favoris"}">${on?"★":"☆"}</button>`}
-function rowHtml(st,it){
-  const{a,x,r,en}=it,k=st.id+"|"+it.eid+"|"+a.id,open=F.open.has(k),d=parseInt(x.distance,10);
+function rowHtml(st,it,opt){
+  const fi=!!(opt&&opt.fiche),{a,x,r,en}=it,k=st.id+"|"+it.eid+"|"+a.id,open=F.open.has(k),d=parseInt(x.distance,10);
   const club=clubName(st,a.clubid),src=r||en||{},hw=heatOf(st,it.eid,src,a.id),where=whereTxt(hw);
   /* En « Mon club » toutes les lignes sont du club : pas de couleur. Ailleurs, Lausanne Aquatique ressort en rouge léger. */
-  const la=isLA(st,a)&&!(F.mode==="club"&&!st.wa);
+  const la=!fi&&isLA(st,a)&&!(F.mode==="club"&&!st.wa);
   /* Repères : temps d'inscription, meilleur temps avant la compétition (carnet pour mes nageurs, sinon swimrankings). */
   const ent=cs(src.entrytime),stroke=SR_STROKE[String(x.stroke)],mk=rosterKey(a);let pb=src.pbest?cs(src.pbest.swimtime):null;
   if(mk&&typeof mppOf==="function"){const m=mppOf(mk,d,stroke,String(st.main.course)==="1"?"LCM":"SCM",st.main.startdate);if(m&&(pb==null||m.t<pb))pb=m.t}
@@ -312,12 +315,12 @@ function rowHtml(st,it){
     const dq=isDq(r.status)||!(place>0);
     const toW=dq||t==null?null:place===1?(s2!=null?t-s2:null):(w!=null?t-w:null);
     right=dq?`<span class="pill dq">${h(RSTAT[r.status]||"NC")}</span>${t!=null?`<small>${tf(t)}</small>`:""}`
-      :`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>${pb!=null?`<small>vs PB ${gap(t-pb)}</small>`:ent!=null?`<small>vs insc. ${gap(t-ent)}</small>`:""}`;
+      :`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>${pb!=null?`<small>vs PB ${gap(t-pb)}${fi?" "+pctTxt(t-pb,pb):""}</small>`:ent!=null?`<small>vs insc. ${gap(t-ent)}${fi?" "+pctTxt(t-ent,ent):""}</small>`:""}`;
     if(r.medal)badges+=`<span class="pill" style="background:${r.medal==="G"?"#f6d860":r.medal==="S"?"#d9dde0":"#e7b98a"};color:#3a2a00">${r.medal==="G"?"Or":r.medal==="S"?"Argent":"Bronze"}</span>`;
     if(r.record)badges+=`<span class="pill" style="background:#fdf0c2;color:#8a5a00">${h(r.record)}</span>`;
     const q=/^[A-HRQ]$/.test(r.qualcode||"")?r.qualcode:"";
     if(q)badges+=`<span class="pill" style="background:var(--accent-soft);color:var(--accent)">${q==="R"?"Réserve":q==="Q"?"Qualif.":"Finale "+q}</span>`;
-    if(r.flag&&r.flag.text==="PB")badges+=`<span class="pill">PB</span>`;
+    if((r.flag&&r.flag.text==="PB")||(!dq&&t!=null&&pb!=null&&t<pb))badges+=`<span class="pill" style="background:var(--accent);color:#fff">PB</span>`;
     if(g&&st.res[it.eid]&&+st.res[it.eid].status<5)badges+=`<span class="pill dq" style="color:var(--muted)">provisoire</span>`;
     if(open){
       const sp=splitsOf(r,d),lead=place===1?ok[1]:ok[0],lf=lead&&st.ath[lead.athleteid],lr=lf&&(lf.results||[]).find(y=>String(y.eventid)===it.eid),L={};
@@ -330,8 +333,12 @@ function rowHtml(st,it){
         <div class="lg2 muted">${[ent!=null&&t!=null?"vs inscription "+gap(t-ent):"",pb!=null&&t!=null?"vs PB "+gap(t-pb):"",r.reactiontime?"réaction "+h(String(r.reactiontime).replace(",",".").replace(/^\+/,"")):"",lead?(place===1?"2e : ":"1er : ")+h(lead.nametext||"")+" "+h(lead.swimtime||""):""].filter(Boolean).join(" · ")}</div>
         ${r.commentdsq?`<div class="lg2" style="color:var(--lane)">${h(r.commentdsq)}</div>`:""}</div>`}
   }else right=en&&en.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(en.live)}</small>`:`<span class="muted">à venir</span>`;
+  if(fi){const fk=st.id+"|"+it.eid,fr=F.frank.has(fk),pl=r&&+r.place>0?r.place+".":"";
+    const sub2=[x.number?"Épr. "+h(x.number):"",opt.multi?h(dshort(x.date)):"",where?`<b class="svhl">${h(where)}</b>`:"",h(hw.time||x.time||"")].filter(Boolean).join(" · ");
+    return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}"><span class="svpl">${h(pl)}</span><div class="svwho"><b>${d} ${h(SNAME[stroke]||"")}</b>${badges}<small>${sub2}</small>${!(r&&(r.swimtime||r.status))&&refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}
+      ${open?`<div class="svdet"><button class="cbtn" data-svfr="${h(fk)}" aria-pressed="${fr}">Classement de l'épreuve ${fr?"▾":"▸"}</button></div>${fr?rankHtml(st,it.eid):""}`:""}`}
   const sub=[F.mode!=="club"&&club?h(club):"",where?`<b class="svhl">${h(where)}</b>`:"",hw.time?h(hw.time):""].filter(Boolean).join(" · ");
-  return`<div class="svrow${open?" open":""}${la?" la":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b>${badges}<small>${sub}</small>${refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}`}
+  return`<div class="svrow${open?" open":""}${la?" la":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b class="svname" data-svath="${h(a.id)}">${h(nameOf(a))}</b>${badges}<small>${sub}</small>${refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}`}
 function rankHtml(st,eid){
   const R=st.res[eid],x0=st.events[eid]||{};
   if(x0.isrelay)return relayRankHtml(st,eid);
@@ -344,12 +351,12 @@ function rankHtml(st,eid){
     const ag=g.name||(st.agegroups[g.id]||{}).name||"";
     return`<div class="svdet">${ag&&(R.agegroups||[]).length>1?`<div class="sesslbl">${h(ag)}</div>`:""}<table class="splits" style="width:100%"><tbody>${rows.map(x=>{const t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
       const wh=whereTxt(heatOf(st,eid,x,x.athleteid));
-      return`<tr${isLA(st,a)?' class="la"':""}><td>${+x.place>0?x.place:"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${h(x.nametext||nameOf(a))}<div class="muted" style="font-size:12px">${h(x.clubname||x.clubcode||clubName(st,x.clubid))}${wh?" · "+h(wh):""}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${t!=null&&w!=null&&+x.place>1?gap(t-w):""}</td></tr>`}).join("")}</tbody></table></div>`}).join("")}
+      return`<tr${isLA(st,a)?' class="la"':""}><td>${+x.place>0?x.place:"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(x.athleteid,x.nametext||nameOf(a))}<div class="muted" style="font-size:12px">${h(x.clubname||x.clubcode||clubName(st,x.clubid))}${wh?" · "+h(wh):""}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${t!=null&&w!=null&&+x.place>1?gap(t-w):""}</td></tr>`}).join("")}</tbody></table></div>`}).join("")}
 /* Liste de départ d'une épreuve individuelle : une table par série, triée par ligne. */
 function startHtml(st,eid){const m=hmap(st,eid);if(!m||!m.list.length)return"";
   return m.list.map(ht=>`<div class="svdet"><div class="sesslbl">${h(heatTxt(ht.code,m.total))}${ht.time?" · "+h(ht.time):""}</div><table class="splits" style="width:100%"><thead><tr><th>Ligne</th><th></th><th>Nageur</th><th class="r">Insc.</th></tr></thead><tbody>${(ht.entries||[]).slice().sort((a,b)=>(+a.lane||99)-(+b.lane||99)).map(e=>{
     const a=st.athletes.find(y=>String(y.id)===String(e.athleteid))||{id:e.athleteid,lastname:e.nametext||"",firstname:"",clubid:e.clubid};
-    return`<tr${isLA(st,a)?' class="la"':""}><td><b>${h(e.lane??"")}</b></td><td>${favBtn(st,a)}</td><td style="white-space:normal">${h(nameOf(a)||e.nametext||"")}<div class="muted" style="font-size:12px">${h(e.clubname||clubName(st,a.clubid||e.clubid))}</div></td><td class="r">${h(e.entrytime&&e.entrytime!=="NT"?e.entrytime:"NT")}</td></tr>`}).join("")}</tbody></table></div>`).join("")}
+    return`<tr${isLA(st,a)?' class="la"':""}><td><b>${h(e.lane??"")}</b></td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(e.athleteid,nameOf(a)||e.nametext||"")}<div class="muted" style="font-size:12px">${h(e.clubname||clubName(st,a.clubid||e.clubid))}</div></td><td class="r">${h(e.entrytime&&e.entrytime!=="NT"?e.entrytime:"NT")}</td></tr>`}).join("")}</tbody></table></div>`).join("")}
 
 /* ---------- relais ----------
    swimrankings : ligne d'équipe avec athletes:[{fullname « Nom, Prénom », id, swrid, swimtime}] dans l'ordre des relayeurs (résultats),
@@ -378,7 +385,7 @@ function relaySel(st,o){
   return clubsOf(st).map(String).includes(String(o.r.clubid))}
 function relayItems(st){return Object.entries(st.events||{}).filter(([,x])=>x&&typeof x==="object"&&x.isrelay&&x.date)
   .map(([eid,x])=>({eid,x,rows:relayRowsOf(st,eid).filter(o=>relaySel(st,o))})).filter(o=>o.rows.length)}
-function relayHtml(st,eid,x,o){
+function relayHtml(st,eid,x,o,opt){const hl=opt&&opt.hl!=null?String(opt.hl):null;
   const r=o.r,{legN,count,stroke}=relDims(x),tk=teamKey(r),k=st.id+"|"+eid+"|R|"+tk,open=F.open.has(k);
   const cn=clubName(st,r.clubid)||r.clubname||r.clubcode||"";
   const team=r.nametext&&!/^\d+$/.test(String(r.nametext))?r.nametext:[cn,r.teamnumber!=null&&r.teamnumber!==""?r.teamnumber:""].filter(Boolean).join(" ");
@@ -394,12 +401,12 @@ function relayHtml(st,eid,x,o){
   else right=r.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(r.live)}</small>`:`<span class="muted">${r.entrytime&&r.entrytime!=="NT"?"Insc. "+h(r.entrytime):"à venir"}</span>`;
   const sp=splitsOf(r,legN*count),T={0:0};for(const[d,tt]of sp)T[d]=tt;
   const legs=o.legs.map(l=>{const a0=legN*(l.pos-1),a1=legN*l.pos,lt=l.t!=null?l.t:(T[a1]!=null&&T[a0]!=null?T[a1]-T[a0]:null);
-    const s2=stroke==="MEDLEY"?(["BACK","BREAST","FLY","FREE"][l.pos-1]||"FREE"):stroke,me=isMine(l.ath);
+    const s2=stroke==="MEDLEY"?(["BACK","BREAST","FLY","FREE"][l.pos-1]||"FREE"):stroke,me=isMine(l.ath)||(hl!=null&&String(l.ath.id)===hl);
     const parts=[];if(open&&legN>50)for(let d=a0+50;d<a1;d+=50)if(T[d]!=null&&T[a0]!=null)parts.push(`${d-a0} m ${tf(T[d]-T[a0])}`);
     const rt=open&&l.rt?"réaction "+String(l.rt).replace(",",".").replace(/^\+/,""):"";
-    return`<div class="svleg${me?" me":""}"><span>${l.pos}. ${me?`<b>${h(l.name||"Relayeur")}</b>`:h(l.name||"Relayeur")} <span class="muted">${legN} ${h(SNAME[s2]||"")}${l.pos===1&&lt!=null&&o.res?" · départ plongé":""}</span>${parts.length||rt?`<small class="muted" style="display:block">${h([parts.join(" · "),rt].filter(Boolean).join(" · "))}</small>`:""}</span><span class="num">${lt!=null?`<b>${tf(lt)}</b>`:""}</span></div>`}).join("");
+    return`<div class="svleg${me?" me":""}"><span>${l.pos}. ${me?"<b>":""}${l.ath.id!=null&&l.ath.id!==""?nmLink(l.ath.id,l.name||"Relayeur"):h(l.name||"Relayeur")}${me?"</b>":""} <span class="muted">${legN} ${h(SNAME[s2]||"")}${l.pos===1&&lt!=null&&o.res?" · départ plongé":""}</span>${parts.length||rt?`<small class="muted" style="display:block">${h([parts.join(" · "),rt].filter(Boolean).join(" · "))}</small>`:""}</span><span class="num">${lt!=null?`<b>${tf(lt)}</b>`:""}</span></div>`}).join("");
   const sub=[F.mode==="club"&&!st.wa?"":h(cn&&cn!==team?cn:""),where?`<b class="svhl">${h(where)}</b>`:"",hw.time?h(hw.time):""].filter(Boolean).join(" · ");
-  return`<div class="svrel${la&&!(F.mode==="club"&&!st.wa)?" la":""}${open?" open":""}" data-svopen="${h(k)}"><div class="svrow"><div class="svwho"><b>${h(team||"Équipe")}</b>${badges}<small>${sub}</small></div><div class="svres">${right}</div></div>
+  return`<div class="svrel${la&&!hl&&!(F.mode==="club"&&!st.wa)?" la":""}${open?" open":""}" data-svopen="${h(k)}"><div class="svrow"><div class="svwho"><b>${h(team||"Équipe")}</b>${badges}<small>${sub}</small></div><div class="svres">${right}</div></div>
     <div class="svlegs">${legs||'<span class="muted">Composition pas encore publiée.</span>'}${open&&r.commentdsq?`<div class="lg2" style="color:var(--lane)">${h(r.commentdsq)}</div>`:""}</div></div>`}
 function relayRankHtml(st,eid){const x=st.events[eid],rows=relayRowsOf(st,eid);
   if(!rows.length)return`<div class="svdet muted">${st.res[eid]?"Pas encore d'équipe publiée.":"Chargement…"}</div>`;
@@ -427,8 +434,51 @@ function manageHtml(st){
   const q=sl(F.q),hits=q.length>=2?st.athletes.filter(a=>sl(nameOf(a)).includes(q)||sl((a.lastname||"")+" "+(a.firstname||"")).includes(q)).slice(0,10):[];
   const favs=Object.entries(F.favs).sort((a,b)=>a[1].n.localeCompare(b[1].n,"fr"));
   return`<div class="card" style="padding:10px 14px;margin-bottom:12px"><input id="svQ" class="tsel" placeholder="Chercher un nageur de cette compétition" value="${h(F.q)}" style="width:100%">
-    ${hits.map(a=>`<div class="svrow">${favBtn(st,a)}<div class="svwho"><b>${h(nameOf(a))}</b><small>${h(clubName(st,a.clubid))}${yobOf(a)?" · "+yobOf(a):""}</small></div></div>`).join("")}
+    ${hits.map(a=>`<div class="svrow">${favBtn(st,a)}<div class="svwho"><b class="svname" data-svath="${h(a.id)}">${h(nameOf(a))}</b><small>${h(clubName(st,a.clubid))}${yobOf(a)?" · "+yobOf(a):""}</small></div></div>`).join("")}
     ${favs.length?`<div class="sesslbl" style="margin-top:10px">Mes favoris</div>${favs.map(([id,f])=>`<div class="svrow"><button class="svstar on" data-svfav="${h(JSON.stringify({id,...f}))}" aria-label="Retirer">★</button><div class="svwho"><b>${h(f.n)}</b><small>${h(f.club)}${f.yob?" · "+h(f.yob):""}</small></div></div>`).join("")}`:'<p class="muted" style="margin:8px 0 0">Touche ☆ à côté d’un nageur, ici ou dans un classement, pour le suivre dans toutes les compétitions.</p>'}</div>`}
+/* ---------- fiche d'un nageur sur la compétition choisie (comme SplashMe) ----------
+   Toucher un nom l'ouvre : engagements à venir (série, ligne, heure), résultats groupés par tour, relais.
+   swimrankings : athletes/<id>.json + results/ et heats/ de ses épreuves. International : épreuves de tous les jours. */
+async function athLoad(st,aid,force,quiet){if(!st||st.wa)return;
+  try{if(force||!st.ath[aid])st.ath[aid]=await SRC.file(st.id,"athletes/"+aid);F.athErr=null}catch(e){if(!st.ath[aid])F.athErr=errMsg(e)}
+  const f=st.ath[aid];
+  if(f){const td=today(),ev=[...new Set([...(f.results||[]),...(f.entries||[])].map(r=>String(r.eventid)))].filter(e=>st.events[e]&&typeof st.events[e]==="object");
+    const need=ev.filter(e=>!st.res[e]||(force&&+st.res[e].status!==5&&st.events[e].date===td));
+    const rr=await pool(need,6,e=>SRC.file(st.id,"results/"+e));need.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
+    await loadHeats(st,ev)}
+  if(!quiet)render()}
+function openAth(aid,fb){const st=F.st[F.meet];if(!st||!st.main||aid==null||aid==="")return;
+  const again=!!F.ath;F.ath={id:String(aid),meet:F.meet,fb:fb||{},y:again?F.ath.y:window.scrollY};F.athErr=null;
+  try{if(again)history.replaceState({sv:"ath"},"");else history.pushState({sv:"ath"},"");F.athPushed=true}catch(e){F.athPushed=false}
+  if(st.wa){st.allDays=true;const go=()=>F.busy?setTimeout(go,800):refresh(false);go();const a=st.athletes.find(y=>String(y.id)===String(aid));if(a)waPbLoad(st,[a]).catch(()=>{})}
+  else athLoad(st,String(aid),false).catch(()=>{});
+  render();window.scrollTo(0,0)}
+function closeAth(){if(!F.ath)return;const y=F.ath.y;F.ath=null;F.athPushed=false;render();if(y!=null)window.scrollTo(0,y)}
+addEventListener("popstate",()=>{if(F.ath)closeAth()});
+function relaysOfAth(st,aid,a){const out=[];
+  for(const[eid,x]of Object.entries(st.events||{})){if(!x||typeof x!=="object"||!x.isrelay)continue;
+    for(const o of relayRowsOf(st,eid))if(o.legs.some(l=>String(l.ath.id)===String(aid)||(a&&a.swrid&&String(l.ath.swrid)===String(a.swrid))))out.push({eid,x,o})}
+  return out.sort((p,q)=>tkey(p.x).localeCompare(tkey(q.x)))}
+function ficheHtml(st,barH){
+  const aid=F.ath.id,fb=F.ath.fb||{};
+  const a=st.athletes.find(y=>String(y.id)===aid)||{id:aid,lastname:fb.n||"",firstname:"",clubid:fb.club||""};
+  const yob=yobOf(a),yr=+String(st.main.startdate||"").slice(0,4),age=yob&&yr?yr-+yob:null,club=clubName(st,a.clubid)||a.clubid||"",mk=rosterKey(a);
+  const links=[a.swrid?`<a class="cbtn" target="_blank" rel="noopener" href="https://www.swimrankings.net/index.php?page=athleteDetail&athleteId=${encodeURIComponent(a.swrid)}">Profil swimrankings ↗</a>`:"",mk?`<button class="cbtn" data-svcarnet="${h(mk)}">Fiche du carnet</button>`:""].join("");
+  let html=`<div class="ctl"><button class="btn ghost" data-svact="back" style="padding:4px 12px">← Retour</button></div>${barH}
+    <div class="card svfh${isLA(st,a)?" la":""}"><div style="display:flex;align-items:center;gap:8px">${favBtn(st,a)}<div style="flex:1;min-width:0"><div class="svfn">${h(nameOf(a)||fb.n||"Nageur")}</div><div class="muted">${h([club,yob?yob+(age!=null?" · "+age+" ans":""):""].filter(Boolean).join(" · "))}</div></div></div>${links?`<div class="ctl" style="margin:10px 0 0">${links}</div>`:""}</div>`;
+  if(!st.wa&&!st.ath[aid])return html+`<div class="card empty-state">${F.athErr?`<b>Fiche non chargée</b>${h(F.athErr)}`:"Chargement…"}</div>`;
+  const its=itemsFor(st,a),rel=relaysOfAth(st,aid,a),multi=new Set(Object.values(st.events||{}).filter(x=>x&&typeof x==="object"&&x.date).map(x=>x.date)).size>1;
+  const byT=(p,q)=>tkey(p.x).localeCompare(tkey(q.x))||(+p.x.number)-(+q.x.number),swum=i=>!!(i.r&&(i.r.swimtime||i.r.status));
+  const cat=x=>{const r=roundOf(x);return r==="séries"?"Séries":r==="demi-finale"?"Demi-finales":r==="finale"?"Finales":"Finale directe"};
+  const sec=(t,rows)=>`<div class="svsec">${h(t)}</div><div class="card">${rows.join("")}</div>`;
+  const todo=its.filter(i=>!swum(i)).sort(byT),done=its.filter(swum);
+  if(todo.length)html+=sec("À venir",todo.map(i=>rowHtml(st,i,{fiche:true,multi})));
+  for(const c of["Séries","Demi-finales","Finales","Finale directe"]){const l=done.filter(i=>cat(i.x)===c).sort(byT);if(l.length)html+=sec("Résultats · "+c,l.map(i=>rowHtml(st,i,{fiche:true,multi})))}
+  if(rel.length)html+=`<div class="svsec">Relais</div>`+rel.map(({eid,x,o})=>{const{legN,count}=relDims(x);
+    return`<div class="sesslbl" style="margin:8px 0 4px">Relais ${count}×${legN} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}${x.number?" · Épr. "+h(x.number):""}${multi?" · "+h(dshort(x.date)):""}${x.time?" · "+h(x.time):""}</div><div class="card">${relayHtml(st,eid,x,o,{hl:aid})}</div>`}).join("");
+  if(!its.length&&!rel.length)html+=`<div class="card empty-state">${st.wa&&F.busy?"Chargement des autres jours…":"Aucun engagement publié pour ce nageur."}</div>`;
+  else if(st.wa&&F.busy)html+=`<p class="muted" style="font-size:13px">Chargement des autres jours…</p>`;
+  return html}
 /* Une erreur d'affichage laissait l'onglet figé sans explication : elle est maintenant affichée, avec un bouton pour repartir de zéro. */
 function render(){
   try{render0()}catch(e){console.error("Suivi :",e);const v=document.getElementById("viewSuivi");
@@ -448,6 +498,7 @@ function render0(){
   if(!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`;return}
   if(st&&!st.main&&st.err){v.innerHTML=html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`;return}
   if(!st||!st.main){v.innerHTML=html+`<div class="card empty-state"><b>Chargement…</b></div>`;if(!F.busy)refresh(true);return}
+  if(F.ath){if(F.ath.meet!==F.meet)F.ath=null;else{v.innerHTML=ficheHtml(st,bar(st));return}}
   html+=bar(st);if(F.mode==="fav"&&F.manage)html+=manageHtml(st);
   if(F.mode==="all"&&!st.wa)return allSR(st,v,html);
   if(!st.wa&&!F.busy&&st.lastOk&&selected(st).map(a=>a.id).join(",")!==st.usedSel)refresh(false);
@@ -494,6 +545,9 @@ function allSR(st,v,html){
 document.addEventListener("click",e=>{
   const v=document.getElementById("viewSuivi");if(!v||!v.contains(e.target))return;
   const fb=e.target.closest("[data-svfav]");if(fb){e.stopPropagation();toggleFav(JSON.parse(fb.dataset.svfav));return}
+  const an=e.target.closest("[data-svath]");if(an&&!e.target.closest("a")){e.stopPropagation();openAth(an.dataset.svath,{n:an.textContent});return}
+  const cb=e.target.closest("[data-svcarnet]");if(cb){if(typeof S!=="undefined"&&typeof setView==="function"){S.sel=cb.dataset.svcarnet;S.open=null;if(typeof saveUi==="function")saveUi();setView("ath");window.scrollTo(0,0)}return}
+  const fr=e.target.closest("[data-svfr]");if(fr){e.stopPropagation();const k=fr.dataset.svfr;if(F.frank.has(k))F.frank.delete(k);else{F.frank.add(k);const[id,eid]=k.split("|"),st=F.st[id];if(st&&!st.wa){if(!st.res[eid])SRC.file(id,"results/"+eid).then(j=>{st.res[eid]=j;render()}).catch(()=>{});loadHeats(st,[eid]).then(render).catch(()=>{})}}render();return}
   const b=e.target.closest("[data-svmode],[data-svday],[data-svrank],[data-svact],[data-svopen],[data-svdel],[data-svcol]");if(!b)return;
   if(b.dataset.svcol){const k=b.dataset.svcol;if(F.col.has(k))F.col.delete(k);else F.col.add(k);ls.set("sv-col",[...F.col].slice(-500));render();return}
   if(b.dataset.svdel){const st=F.st[F.meet];if(st){setClubs(st,clubsOf(st).filter(x=>String(x)!==b.dataset.svdel));if(st.wa)render();else refresh(true)}return}
@@ -501,14 +555,15 @@ document.addEventListener("click",e=>{
   else if(b.dataset.svday){F.day=b.dataset.svday;const st=F.st[F.meet];if(st&&st.wa)refresh(false);else if(st&&F.mode==="all")refresh(true);else if(st)dayLoad(st).catch(()=>{});render()}
   else if(b.dataset.svrank){const k=b.dataset.svrank;if(F.rank.has(k))F.rank.delete(k);else{F.rank.add(k);const[id,eid]=k.split("|"),st=F.st[id];if(st&&!st.wa){if(!st.res[eid])SRC.file(id,"results/"+eid).then(j=>{st.res[eid]=j;render()}).catch(()=>{});loadHeats(st,[eid]).then(render).catch(()=>{})}}render()}
   else if(b.dataset.svact==="now"){F.waErr=null;refresh(true)}
+  else if(b.dataset.svact==="back"){if(F.athPushed&&history.state&&history.state.sv==="ath")history.back();else closeAth()}
   else if(b.dataset.svact==="retrywa"){F.waErr=null;F.waList=null;F.waAt=0;render()}
   else if(b.dataset.svact==="reset"){F.waErr=null;F.waList=null;F.waAt=0;F.busy=false;if(F.meet)delete F.st[F.meet];render()}
   else if(b.dataset.svact==="manage"){F.manage=!F.manage;render()}
   else if(b.dataset.svact==="heats"){F.hideHeats=!F.hideHeats;ls.set("sv-hideheats",F.hideHeats);render()}
   else if(b.dataset.svopen){const k=b.dataset.svopen;if(F.open.has(k))F.open.delete(k);else{F.open.add(k);const st=F.st[F.meet],aid=k.split("|").pop();if(st&&st.wa){const a=st.athletes.find(y=>String(y.id)===aid);if(a)waPbLoad(st,[a]).catch(()=>{})}}render()}});
 document.addEventListener("change",e=>{const t=e.target;
-  if(t.id==="svNat"){F.nation=t.value;ls.set("sv-nat",F.nation);F.waErr=null;if(F.nation==="INT"){F.meet=null;render()}else{render();scan(true).then(render).catch(()=>{})}}
-  else if(t.id==="svMeet"){F.meet=t.value||null;ls.set("sv-meet",F.meet);F.day=null;render()}
+  if(t.id==="svNat"){F.ath=null;F.nation=t.value;ls.set("sv-nat",F.nation);F.waErr=null;if(F.nation==="INT"){F.meet=null;render()}else{render();scan(true).then(render).catch(()=>{})}}
+  else if(t.id==="svMeet"){F.ath=null;F.meet=t.value||null;ls.set("sv-meet",F.meet);F.day=null;render()}
   else if(t.id==="svClub"){const st=F.st[F.meet];if(st&&t.value){setClubs(st,[...clubsOf(st),t.value]);if(st.wa){render();waPbLoad(st,selected(st)).catch(()=>{})}else refresh(true)}}});
 document.addEventListener("input",e=>{if(e.target.id!=="svQ")return;F.q=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("svQ");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}});
 setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!F.meet)return;const st=F.st[F.meet];
@@ -524,6 +579,9 @@ setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!
 .svrow.la:not(.open),.svrel.la:not(.open),#viewSuivi tr.la{background:var(--la-soft)}
 .svhl{color:var(--fg);font-weight:600}
 .svrel{border-top:1px solid var(--line);cursor:pointer}.card>.svrel:first-child{border-top:0}.svrel>.svrow{border-top:0;background:transparent}.svrel.open{background:var(--accent-soft)}
+.svname{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.svpl{min-width:30px;font-family:var(--display);font-size:20px;font-weight:600;text-align:center}.svfn{font-family:var(--display);font-size:22px;font-weight:700;line-height:1.2}
+.svfh{padding:12px 14px;margin-bottom:12px}.svsec{margin:14px 0 6px;padding:6px 10px;border-radius:8px;background:var(--sunk);font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
 .svlegs{padding:0 12px 8px 12px;font-size:13px}.svleg{display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-variant-numeric:tabular-nums}.svleg .num{white-space:nowrap}`;document.head.appendChild(c)}
 /* Tirer vers le bas : le geste du navigateur rechargerait toute l'appli (retour au premier onglet, 15 s de rechargement).
    Il est désactivé (overscroll-behavior) et remplacé par une actualisation de l'onglet ouvert. */
