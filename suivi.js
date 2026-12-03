@@ -334,5 +334,19 @@ setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!
 .svres{text-align:right;font-variant-numeric:tabular-nums}.svres small{display:block;font-size:12px;color:var(--muted)}.svt{font-family:var(--display);font-size:20px;font-weight:600;color:var(--accent)}
 .svstar{border:0;background:transparent;font-size:20px;line-height:1;color:var(--muted);min-width:34px;min-height:34px;cursor:pointer}.svstar.on{color:#d4a000}
 .svdet{padding:6px 12px 10px;font-size:13px}.svdet .splits td,.svdet .splits th{padding:3px 6px;font-size:13px}.svev{margin-bottom:14px}.svev .evh{margin-bottom:6px}`;document.head.appendChild(c)}
-window.SUIVI={render:()=>{watchFavs();render()}};
+/* Tirer vers le bas : le geste du navigateur rechargerait toute l'appli (retour au premier onglet, 15 s de rechargement).
+   Il est désactivé (overscroll-behavior) et remplacé par une actualisation de l'onglet ouvert. */
+async function pullRefresh(){try{
+  if(S.view==="suivi"){F.waAt=0;await refresh(false)}
+  else if(S.view==="comp"){const b=document.querySelector('[data-live-act="now"]');if(b)b.click();if(typeof Store!=="undefined"&&Store.syncNow)Store.syncNow()}
+  else if(typeof Store!=="undefined"&&Store.syncNow)Store.syncNow()}catch(e){}}
+{const c=document.createElement("style");c.textContent=`html,body{overscroll-behavior-y:contain}#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translate(-50%,-70px);transition:transform .15s;z-index:30;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none}`;document.head.appendChild(c);
+  const el=document.createElement("div");el.id="ptr";el.setAttribute("aria-live","polite");document.body.appendChild(el);
+  const hide=()=>{el.style.transform="translate(-50%,-70px)"},TH=80;let y0=null,dy=0,busy=false;
+  addEventListener("touchstart",e=>{y0=!busy&&window.scrollY<=0&&e.touches.length===1?e.touches[0].clientY:null;dy=0},{passive:true});
+  addEventListener("touchmove",e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(dy<=0)return hide();
+    el.style.transition="none";el.style.transform=`translate(-50%,${Math.min(dy,130)/2-20}px)`;el.textContent=dy>TH?"Relâcher pour actualiser":"Tirer pour actualiser"},{passive:true});
+  addEventListener("touchend",()=>{el.style.transition="";if(y0!=null&&dy>TH){busy=true;el.textContent="Actualisation…";el.style.transform="translate(-50%,10px)";
+      pullRefresh().finally(()=>{el.textContent="À jour";setTimeout(()=>{hide();busy=false},700)})}else hide();y0=null;dy=0},{passive:true})}
+window.SUIVI={pull:pullRefresh,render:()=>{watchFavs();render()}};
 })();
