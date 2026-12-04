@@ -22,8 +22,8 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 **Feuilles de route communes (`meets`)**
 - À l'affichage, chacun ne voit que ses nageurs. Un nageur absent du carnet (Lenex du club) reste affiché comme en v39 ; celui d'un autre entraîneur non. Un relais est affiché si l'un des relayeurs est à moi, ou si aucun n'est à un autre entraîneur.
 - Mise à jour automatique depuis le direct : les engagements des nageurs de l'autre entraîneur, avec leurs épreuves et réunions, sont **gardés**. En v39, chaque appareil réécrivait la feuille avec ses seuls nageurs : les deux appareils se seraient effacés l'un l'autre.
-- « Retirer la feuille de route » : réservé à l'admin (la feuille est commune ; chez un entraîneur, le bouton est masqué).
-- **Changement visible pour l'admin** : une feuille importée d'un Lenex du club n'affiche plus les nageurs Futura et Kids 10 (ils ont maintenant une fiche et sont à Cylia).
+- Bouton « Retirer la feuille de route » supprimé pour tout le monde (la feuille est commune ; elle quitte l'onglet seule le mercredi qui suit la compétition).
+- **Changements visibles pour l'admin** : plus de bouton « Retirer la feuille de route » ; une feuille importée d'un Lenex du club n'affiche plus les nageurs Futura et Kids 10 (ils ont maintenant une fiche et sont à Cylia).
 
 **Profil**
 - Au démarrage en ligne, l'appli fait un `ping` et garde `{ coach, role }` (`cs-cfg`). Sans réponse ou avec l'ancien script, l'appareil reste admin.
@@ -45,8 +45,8 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - `tests/mes-nageurs.test.js` : `myKeys` (groupes, plus, moins, Elite / Espoir, `follow/mine` absent), `rosterList` dans les deux profils, feuille de route commune, source Team Manager, plus aucun test sur `mine`.
 - `tests/v40.e2e.test.js` (Chromium + faux Apps Script, 74 nageurs, 71 meilleurs temps) :
   - appli v39 (commit a275a07) contre le nouveau script, avant puis après `migrate_()` lancée deux fois : écran identique ;
-  - appareil admin avec données v39 et une écriture en attente, passé en v40 : aucune note, aucun favori, aucun nageur ni test perdu ; écriture en attente bien envoyée ; Nageur, Tests, Suivi et trois fiches identiques à v39, 28 nageurs ; Compétition identique sauf les deux nageurs Futura retirés ;
-  - Cylia : choix des groupes au premier démarrage, ni Tests ni import, 46 nageurs en deux groupes, ni mes notes ni mes favoris, sa note n'arrive pas chez moi, Tests inaccessible via `ct-view`, pas de bouton « Retirer la feuille de route », écriture `tests` ignorée et file vidée ;
+  - appareil admin avec données v39 et une écriture en attente, passé en v40 : aucune note, aucun favori, aucun nageur ni test perdu ; écriture en attente bien envoyée ; Nageur, Tests, Suivi et trois fiches identiques à v39, 28 nageurs ; Compétition identique sauf les deux nageurs Futura et le bouton « Retirer la feuille de route » retirés ;
+  - Cylia : choix des groupes au premier démarrage, ni Tests ni import, 46 nageurs en deux groupes, ni mes notes ni mes favoris, sa note n'arrive pas chez moi, Tests inaccessible via `ct-view`,  écriture `tests` ignorée et file vidée ;
   - compétition créée depuis le direct sur les deux appareils : aucun engagé ne disparaît.
 - `SHOTS=<dossier>` enregistre des captures aux étapes clés.
 

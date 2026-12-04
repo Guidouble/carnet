@@ -776,8 +776,7 @@ function renderComp(){
   if(!days.includes(C.day))C.day=days.includes(isoToday())?isoToday():days.find(d=>d>=isoToday())||days[0];
   if(!people[C.ath])C.ath=plist[0]?.[0]||null;
   let h=`<div class="ctl">${sel}<span class="seg" role="group" aria-label="Affichage"><button data-cm="day" aria-pressed="${C.mode==="day"}">Par jour</button><button data-cm="ath" aria-pressed="${C.mode==="ath"}">Par nageur</button></span>
-    ${!isAdmin()?"":C.confirmDel?`<button class="btn ghost" id="cDel">Confirmer le retrait</button><button class="btn ghost" id="cDelNo">Annuler</button>`:`<button class="btn ghost" id="cDel">Retirer la feuille de route</button>`}</div>
-    ${C.confirmDel?`<p class="msg">Seule la feuille de route est retirée. Les notes restent dans les fiches nageurs.</p>`:""}
+    </div>
     ${LIVE.bar(m)}<div class="ahead"><div><h2>${esc(m.info.name)}</h2><div class="meta"><span>${esc(m.info.city)}</span><span>${meetDates(m.info)}</span><span>Bassin ${m.info.course==="LCM"?"50":"25"} m</span>${m.info.end<isoToday()?`<span class="pill dq">terminée</span>`:""}</div></div>
     <div class="kpis"><div class="kpi"><b>${plist.length}</b><span>Nageurs</span></div><div class="kpi"><b>${ind.length}</b><span>Départs indiv.</span></div><div class="kpi"><b>${rel.length||LIVE.relayCount(m)}</b><span>Relais</span></div><div class="kpi"><b>${finalsOf(m,evs,ents).length}</b><span>Finales</span></div></div></div>`;
   const sessOf=e=>m.sessions.find(s=>s.n===e.sess&&s.date===e.date)||m.sessions.find(s=>s.n===e.sess)||{};
@@ -840,10 +839,6 @@ $("viewComp").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.cm){C.mode=b.dataset.cm;saveC();renderComp()}
   else if(b.dataset.cd){C.day=b.dataset.cd;renderComp()}
-  else if(b.id==="cDel"){if(!isAdmin())return;if(!C.confirmDel){C.confirmDel=true;renderComp();return}
-    const m=C.meets.filter(isActive).find(x=>x.id===C.pick)||C.meets.filter(isActive).sort((a,b)=>a.info.start.localeCompare(b.info.start))[0];if(!m)return;
-    S.db.collection("meets").doc(m.id).delete().then(()=>{C.confirmDel=false;C.pick=null},err=>{C.confirmDel=false;renderComp();setCStatus("Retrait refusé ("+(err.code||"erreur")+").",true)})}
-  else if(b.id==="cDelNo"){C.confirmDel=false;renderComp()}
 });
 $("viewComp").addEventListener("click",e=>{const b=e.target.closest(".cbtn");if(!b)return;const m=curMeet();if(!m)return;
   if(b.dataset.dns){const id=b.dataset.dns;writeX(m.id,x=>{if(x.dns[id])delete x.dns[id];else{x.dns[id]=1;delete x.t[id]}})}

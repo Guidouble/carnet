@@ -79,6 +79,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       const fut=[F.club[0],F.club[1]].map(k=>F.athletes[k]);
       for(const a of fut){assert.ok(S39.comp.includes(`${a.first} ${a.last}`)||S39.comp.includes(a.last),"v39 les affichait");assert.ok(!S40.comp.includes(`${a.first} ${a.last}`),"v40 ne les affiche plus")}
       assert.ok(S40.comp.includes("Hors-Carnet"),"nageur absent du carnet toujours affiché");
+      assert.ok(S39.comp.includes("Retirer la feuille de route")&&!S40.comp.includes("Retirer la feuille de route"),"bouton retiré en v40");
       const strip=o=>({...o,comp:undefined});assert.deepEqual(strip(S40),strip(S39));
       assert.ok(S40.fiches.every(f=>!f.includes("Team Manager")));
       assert.deepEqual(A.errs,[])});
@@ -114,7 +115,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await tab(B,"tabComp");const comp=await B.innerText("#viewComp"),a0=F.athletes[F.admin[0]],c0=F.athletes[F.club[0]];
       assert.ok(comp.includes(`${c0.first} ${c0.last}`)||comp.includes(c0.last));assert.ok(!comp.includes(`${a0.first} ${a0.last}`));
       assert.ok(comp.includes("Coupe Vaudoise · Team Manager"),"MPP importée : compétition + Team Manager");
-      assert.equal(await B.isVisible("#cDel"),false,"feuille commune : pas de bouton Retirer chez la collègue");assert.equal(await A.locator("#cDel").count(),1,"l'admin le garde");await shot(B,"3-collegue-competition");
+      assert.ok(!comp.includes("Retirer la feuille de route"),"bouton retiré");await shot(B,"3-collegue-competition");
       const nid=`${F.club[0]}__${F.today}__50-FREE`;
       await B.fill(`textarea[id="nt-${nid}"]`,"Note de Cylia");await B.click("header h1");await B.waitForTimeout(1500);await synced(B);
       assert.ok(rows("notes").some(r=>r.id==="cylia__"+nid));
