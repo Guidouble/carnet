@@ -4,7 +4,7 @@
 "use strict";
 (function(root){
 /* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
-const VERSION=32;
+const VERSION=33;
 const API="https://live.swimrankings.net";
 const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 /* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
@@ -46,6 +46,28 @@ function waCourse(x,BASE){const s0=(x.CompetitionName||x.c||"")+" "+(x.Competiti
   if(!d||!k||!t||!pts||!BASE)return"";const B=t*Math.cbrt(pts/1000),e=c=>{const b=BASE[`${c}|${g}|${d}|${k}`];return b?Math.abs(B-b)/b:9},a=e("SCM"),l=e("LCM");
   return a<0.005&&l>0.01?"SCM":l<0.005&&a>0.01?"LCM":""}
 
-const CU={VERSION,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse};
+/* ---------- affichage : mise à jour ciblée ----------
+   paint(el, html) remplace el.innerHTML = html. Si le HTML est le même que la dernière fois, rien n'est touché ; sinon seuls les nœuds
+   qui diffèrent sont modifiés. La page ne « saute » plus à chaque actualisation en direct : position de défilement, champ en cours
+   de saisie (gardé tel quel s'il a le focus), listes déroulantes et panneaux <details> ouverts sont conservés. */
+function paint(el,html){if(el._painted===html&&el.childNodes.length)return false;
+  const t=el.ownerDocument.createElement("template");t.innerHTML=html;syncKids(el,t.content);el._painted=html;return true}
+/* À appeler si el.innerHTML a été modifié autrement que par paint. */
+const unpaint=el=>{if(el)el._painted=null};
+function syncKids(a,b){const na=[...a.childNodes],nb=[...b.childNodes];
+  nb.forEach((y,i)=>{const x=na[i];if(!x)a.appendChild(y);else if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName)a.replaceChild(y,x);else patchNode(x,y)});
+  for(let i=nb.length;i<na.length;i++)na[i].remove()}
+function patchNode(x,y){
+  if(x.nodeType!==1){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;return}
+  const tag=x.nodeName,act=x.ownerDocument.activeElement;
+  if((tag==="INPUT"||tag==="TEXTAREA")&&x===act)return;
+  if(tag==="SELECT"){if(x.outerHTML!==y.outerHTML||x.value!==y.value)x.replaceWith(y);return}
+  if(tag==="INPUT"||tag==="TEXTAREA"){if(x.outerHTML!==y.outerHTML)x.replaceWith(y);else if(x.value!==y.value)x.value=y.value;return}
+  if(x.isEqualNode(y))return;
+  for(const{name}of[...x.attributes])if(!y.hasAttribute(name)&&!(tag==="DETAILS"&&name==="open"))x.removeAttribute(name);
+  for(const{name,value}of[...y.attributes])if(x.getAttribute(name)!==value)x.setAttribute(name,value);
+  syncKids(x,y)}
+
+const CU={VERSION,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
 root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
 })(typeof window!=="undefined"?window:globalThis);
