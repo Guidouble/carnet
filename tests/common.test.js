@@ -5,8 +5,8 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const ROOT=path.join(__dirname,"..");
 const CU=require(path.join(ROOT,"common.js"));
 const {cs,tf,isDq,sl,h,roundOf,evBefore,meetBest,isPbSwim,waCourse}=CU;
-/* Barème de points réel, lu dans index.html (const BASE={…}). */
-const BASE=JSON.parse(fs.readFileSync(path.join(ROOT,"index.html"),"utf8").match(/const BASE=(\{[^}]*\})/)[1]);
+/* Barème de points réel, lu dans carnet.js (const BASE={…}). */
+const BASE=JSON.parse(fs.readFileSync(path.join(ROOT,"carnet.js"),"utf8").match(/const BASE=(\{[^}]*\})/)[1]);
 
 test("cs : texte → centièmes",()=>{
   assert.equal(cs("59.10"),5910);
