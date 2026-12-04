@@ -86,7 +86,9 @@ function doGet(e) {
         const c = String(r[0]), id = visibleId_(c, String(r[1]), me);
         if (id === null) continue;
         const del = String(r[3]) === '1';
-        docs.push({ c: c, id: id, upd: upd, del: del, data: del ? null : JSON.parse(r.slice(4).join('') || '{}') });
+        let data = null;
+        try { if (!del) data = JSON.parse(r.slice(4).join('') || '{}'); } catch (err) { continue; }   // ligne abîmée (modifiée à la main) : sautée, la synchro des autres continue
+        docs.push({ c: c, id: id, upd: upd, del: del, data: data });
       }
       return out_({ ok: true, now: now, docs: docs });
     }

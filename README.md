@@ -1,4 +1,8 @@
-# Carnet v40 — plusieurs entraîneurs
+# Carnet d'entraînement
+
+Notes de fonctionnement et de mise à jour, par version (v40 : plusieurs entraîneurs ; puis v41 à v46 en fin de fichier).
+
+## v40 — plusieurs entraîneurs
 
 Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin (G.) garde tout ; une entraîneuse (Cylia, rôle `coach`) a la même appli sans Tests ni import Lenex, avec ses nageurs, ses notes et ses favoris.
 
@@ -75,3 +79,26 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - Une erreur dans le panneau de synchronisation n'empêche plus l'appli de démarrer.
 - En-tête : « Carnet d'entraînement », « Lausanne Aquatique » en petit à côté (en dessous sur téléphone), puis les groupes et la version sur la ligne suivante. Même nom dans le titre de l'onglet et pour l'appli installée.
 - Test : `tests/boot.e2e.test.js` (cas normal, base sans réponse, fichier en erreur). 68 tests, tous verts.
+
+## v44 (corrections après audit)
+
+- **Saisies de compétition communes** (`meetx` : forfaits, finales, temps saisis) : seules les cases changées partent (`update`, `null` = case retirée). Avant, chaque appareil réécrivait tout le document et effaçait les saisies de l'autre entraîneur faites depuis sa dernière relecture (45 s). `Store` accepte maintenant un `update` sur un document absent de l'appareil (le script fusionnait déjà ainsi).
+- **Changement de compte** (`Store.configure`) : ni envoi ni relecture pendant le changement. Les écritures en attente de l'ancien compte partent d'abord avec l'ancienne clé ; avant, une synchro lancée pendant le `ping` pouvait les ranger chez l'autre entraîneur, et une relecture en cours remettait ses notes sur l'appareil.
+- **Direct de l'onglet Compétition** : délai maximal de 20 s par requête et `L.busy` remis à faux dans un `finally`. Une requête sans réponse figeait le direct jusqu'au redémarrage.
+- **Relecture** : reprend 6 min en arrière au lieu de 15 s. Les lignes d'un gros lot (import Lenex, restauration), visibles seulement à la fin de l'exécution du script, ne sont plus sautées.
+- **Feuille de route depuis le direct** : relecture du Sheet juste avant de garder les engagés de l'autre entraîneur.
+- **JSZip** servi par l'appli (`jszip.min.js`, paquet npm officiel 3.10.1) au lieu du CDN : plus de code tiers qui pourrait lire la clé, et l'import Lenex marche hors ligne.
+- **Script** : une ligne au JSON abîmé est sautée au lieu de bloquer la relecture de tous les appareils. **À recoller dans Apps Script et redéployer (nouvelle version).**
+- Outils communs regroupés dans `common.js` (`isoDay`, `tmo`, `pool`, `heatTxt`) ; `esc` et `fmt` de carnet.js sont `CU.h` et `CU.tf`.
+- Tests : `tests/v40.e2e.test.js` (saisies `meetx` simultanées, changement de compte avec une note en attente ; les deux échouaient avant), `tests/backend.test.js` (ligne abîmée, fusion `meetx`). 68 tests, tous verts.
+
+## v45
+
+- **Synchro chez un entraîneur (Cylia)** : plus de bouton ni de panneau, seulement une pastille dans l'en-tête : verte = synchronisé, grise = envoi en cours ou en attente, orange-rouge = hors ligne. Le texte est dans l'info-bulle et pour les lecteurs d'écran. L'admin garde son bouton et son panneau (sauvegarde, lien de connexion).
+- **Compétition** : plus de choix manuel (« + Compétition », « Créer depuis les résultats en direct »). Les compétitions où mes nageurs sont engagés sont créées toutes seules, avec toutes leurs épreuves individuelles : recherche à l'ouverture de l'appli (au plus une fois par heure, au lieu d'une fois par jour) et dès que « Mes nageurs » change. Limite : pays déjà nagés dans les 2 dernières années (et la Suisse), 3 semaines à l'avance. L'admin peut toujours importer un Lenex d'engagements.
+- **Cartes de course** : le mot « Passages vidéo » est retiré ; les cases 15 / 35 / 65 / 85 m restent (masquables dans « Réglages des notes »).
+- Test : `tests/v40.e2e.test.js`, pastille de Cylia sans panneau, plus de choix manuel ni du mot chez personne. 69 tests, tous verts.
+
+## v46
+
+- Nouvelle icône (nageur, carnet, chronomètre) : `icon-192.png` et `icon-512.png`, fond bleu nuit jusqu'aux bords et dessin dans la zone sûre des icônes « maskable » (le téléphone découpe lui-même la forme arrondie ou ronde).

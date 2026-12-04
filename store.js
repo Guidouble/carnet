@@ -5,13 +5,15 @@
    - les changements faits sur l'autre appareil sont relus toutes les 45 s (et au retour sur l'appli). */
 "use strict";
 (function(){
-const CFG_KEY="cs-cfg",DBN="carnet-store",PULL_MS=45000,OVERLAP=15000;
+/* OVERLAP : chaque relecture reprend 6 min en arrière. Une ligne est datée quand le script l'écrit, mais n'est visible qu'à la fin
+   de son exécution (jusqu'à 6 min pour un gros lot : import, restauration) ; avec moins, une relecture pouvait la sauter pour toujours. */
+const CFG_KEY="cs-cfg",DBN="carnet-store",PULL_MS=45000,OVERLAP=360000;
 const cfg=()=>{try{return JSON.parse(localStorage.getItem(CFG_KEY)||"null")}catch(e){return null}};
 const mem={},listeners={},status={state:"local",pending:0,lastSync:0,error:""};
 const statusFns=new Set(),profileFns=new Set();
 /* Collections propres à chaque entraîneur (le script les sépare) ; "tests" n'est envoyé qu'à l'admin. */
 const PRIVATE=["notes","follow"];
-let idb=null,flushing=false,pulling=false,flushTimer=null,retryMs=5000;
+let idb=null,flushing=false,pulling=false,switching=false,flushTimer=null,retryMs=5000;
 
 function merge(a,b){const o=(a&&typeof a==="object"&&!Array.isArray(a))?{...a}:{};
   for(const k in b){const v=b[k];o[k]=(v&&typeof v==="object"&&!Array.isArray(v))?merge(o[k],v):v}return o}
@@ -40,7 +42,7 @@ function emit(c){emitQ.add(c);if(emitScheduled)return;emitScheduled=true;
 async function localWrite(op,c,id,data){
   const m=mem[c]||(mem[c]=new Map());
   if(op==="delete")m.delete(id);
-  else if(op==="update"){if(!m.has(id))throw Object.assign(new Error("Document absent"),{code:"invalid_argument"});m.set(id,Object.freeze(merge(m.get(id),clone(data))))}
+  else if(op==="update")m.set(id,Object.freeze(merge(m.get(id),clone(data))));   // document absent : créé (le script fusionne de même)
   else m.set(id,Object.freeze(clone(data)));
   const k=c+"/"+id;
   await new Promise((res,rej)=>{const t=idb.transaction(["docs","outbox"],"readwrite");
@@ -80,8 +82,8 @@ async function api(method,body,params){
   const j=await r.json();if(!j.ok)throw new Error(j.error||"erreur serveur");return j}
 
 /* Envoie la file par lots (~400 ko). Une opération n'est retirée de la file qu'après confirmation du serveur. */
-async function flush(){
-  if(flushing||!idb)return;if(!cfg()){setStatus({state:"local"});return}
+async function flush(force){
+  if(flushing||(switching&&!force)||!idb)return;if(!cfg()){setStatus({state:"local"});return}
   flushing=true;
   try{
     for(;;){
@@ -99,10 +101,11 @@ async function flush(){
 
 /* Relit ce qui a changé sur le serveur. Une fiche avec une écriture locale en attente garde la version locale. */
 async function pull(full){
-  if(pulling||!idb||!cfg())return;pulling=true;
-  try{
+  if(pulling||switching||!idb||!cfg())return;pulling=true;
+  try{const key=cfg().k;
     const since=full?0:Math.max(0,((await metaGet("since"))||0)-OVERLAP);
     const j=await api("GET",null,{a:"pull",since:String(since)});
+    if(switching||(cfg()||{}).k!==key)return;   // compte changé pendant la relecture : ces données sont celles de l'autre compte
     const pend=new Set((await getAll("outbox")).map(o=>o.c+"/"+o.id));
     const touched=new Set();
     await new Promise((res,rej)=>{const t=idb.transaction("docs","readwrite"),s=t.objectStore("docs");
@@ -143,16 +146,25 @@ const Store={
     const u=String(url||"").trim(),key=String(k||"").trim();
     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u))throw new Error("L'adresse doit commencer par https://script.google.com/");
     const before=cfg();
-    localStorage.setItem(CFG_KEY,JSON.stringify({url:u,k:key}));
-    let j;try{j=await api("GET",null,{a:"ping"})}catch(e){if(before)localStorage.setItem(CFG_KEY,JSON.stringify(before));else localStorage.removeItem(CFG_KEY);throw new Error(e.message==="cle"?"Clé refusée par le script.":"Script injoignable ("+e.message+").")}
-    if(j&&j.coach)await adoptProfile(j);else if(before&&(before.coach||before.role)){profileFns.forEach(f=>{try{f(profile())}catch(e){}})}
-    await metaSet("since",0);await flush();await pull(true);return true},
+    /* Pendant le changement de compte, ni envoi ni relecture : une écriture en attente de l'ancien compte partirait avec la nouvelle clé,
+       une relecture en cours remettrait ses données privées sur l'appareil. On attend celles déjà lancées, puis on envoie une dernière
+       fois la file avec l'ancienne clé (sinon adoptProfile retire de l'appareil ses écritures pas encore envoyées). */
+    switching=true;clearTimeout(flushTimer);
+    try{
+      while(flushing||pulling)await new Promise(r=>setTimeout(r,100));
+      if(before&&before.k!==key){await flush(true);clearTimeout(flushTimer)}
+      localStorage.setItem(CFG_KEY,JSON.stringify({url:u,k:key}));
+      let j;try{j=await api("GET",null,{a:"ping"})}catch(e){if(before)localStorage.setItem(CFG_KEY,JSON.stringify(before));else localStorage.removeItem(CFG_KEY);throw new Error(e.message==="cle"?"Clé refusée par le script.":"Script injoignable ("+e.message+").")}
+      if(j&&j.coach)await adoptProfile(j);else if(before&&(before.coach||before.role)){profileFns.forEach(f=>{try{f(profile())}catch(e){}})}
+      await metaSet("since",0);
+    }finally{switching=false}
+    await flush();await pull(true);return true},
   disconnect(){localStorage.removeItem(CFG_KEY);setStatus({state:"local"})},
   profile,
   onProfile(f){profileFns.add(f);return()=>profileFns.delete(f)},
   onStatus(f){statusFns.add(f);f({...status});return()=>statusFns.delete(f)},
   status:()=>({...status}),
-  syncNow(){flush().then(()=>pull())},
+  syncNow(){return flush().then(()=>pull())},
   /* Sauvegarde complète (toutes collections) et restauration. */
   dump(){const out={format:"carnet-backup-v1",exported:new Date().toISOString(),collections:{}};
     for(const[c,m]of Object.entries(mem)){out.collections[c]={};for(const[id,d]of m)out.collections[c][id]=d}return out},

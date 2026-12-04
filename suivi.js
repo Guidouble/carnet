@@ -5,7 +5,7 @@
    Favoris : collection "follow", document "favs" : { list:{ <id>:{n,club,swrid,yob} } } — id = swrid, sinon nom + année. */
 "use strict";
 (function(){
-const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
+const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt,isoDay:iso,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
 const POLL_MS=30000;
 const SR_GENDER={"1":"Messieurs","2":"Dames","3":"Mixte"};
 const SNAME={FREE:"NL",BACK:"Dos",BREAST:"Brasse",FLY:"Pap",MEDLEY:"4N"};
@@ -13,14 +13,11 @@ const RSTAT={"1":"HC","2":"DSQ","3":"Forfait","4":"Abandon","6":"Forfait","7":"D
 const gap=d=>d==null||Number.isNaN(d)?"":`<span class="dlt" style="color:${d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)"}">${d<0?"−":d>0?"+":"±"}${tf(Math.abs(d))}</span>`;
 const pctTxt=(d,base)=>base?`(${d>0?"+":d<0?"−":"±"}${Math.abs(100*d/base).toFixed(1)} %)`:"";
 const nmLink=(id,txt)=>id==null||id===""?h(txt):`<span class="svname" data-svath="${h(id)}">${h(txt)}</span>`;
-const iso=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
 const today=()=>iso(new Date()),shift=n=>iso(new Date(Date.now()+n*864e5));
 const dshort=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-CH",{weekday:"short",day:"2-digit",month:"2-digit"});
 const tkey=x=>(x.date||"")+" "+(/^\d{1,2}:\d\d/.test(x.time||"")?x.time.padStart(5,"0"):"99:99");
-/* Délai maximal d'une requête : une requête sans réponse bloquait l'onglet sur « Chargement… » jusqu'au redémarrage de l'appli. */
-const tmo=ms=>typeof AbortSignal!=="undefined"&&AbortSignal.timeout?AbortSignal.timeout(ms):undefined;
+/* Délai maximal d'une requête (CU.tmo) : une requête sans réponse bloquait l'onglet sur « Chargement… » jusqu'au redémarrage de l'appli. */
 const errMsg=e=>e&&(e.name==="TimeoutError"||e.name==="AbortError")?"pas de réponse du serveur (délai dépassé)":e&&/fetch|network|load failed/i.test(e.message||"")?"hors ligne":(e&&e.message)||"hors ligne";
-async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
 
 /* ---------- source : live.swimrankings.net ---------- */
 const SRC={
@@ -266,7 +263,6 @@ function hmap(st,eid){const H=(st.heats||{})[String(eid)];if(!H||!Array.isArray(
 function heatOf(st,eid,src,aid,tk){const hi=(src&&src.heatinfo)||{},m=hmap(st,eid),o=(m&&((aid!=null&&m.byA[String(aid)])||(tk&&m.byT[tk])))||{};
   const code=hi.code!=null&&hi.code!==""?hi.code:o.code;
   return{code,total:m?m.total:hi.total||null,lane:(src&&src.lane)||o.lane||"",time:hi.time||o.time||""}}
-const heatTxt=(code,total)=>code==null||code===""?"":/^\d+$/.test(String(code))?`Série ${code}${total?"/"+total:""}`:`Finale ${code}`;
 const whereTxt=o=>[heatTxt(o.code,o.total),o.lane?"ligne "+o.lane:""].filter(Boolean).join(" · ");
 /* Nageur de Lausanne Aquatique (club des nageurs du carnet) ou du carnet : mis en rouge léger dans les listes. */
 function isLA(st,a){if(isMine(a))return true;if(st.wa)return false;const mc=myClubOf(st);return!!mc&&String(a.clubid)===String(mc)}

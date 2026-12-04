@@ -1,7 +1,7 @@
 /* Carnet : met l'application en cache pour un démarrage instantané au bord du bassin.
    Les données de live.swimrankings.net ne passent jamais par le cache (toujours fraîches). */
-const VERSION="carnet-v43";
-const SHELL=["./","./index.html","./store.js","./common.js","./app.js","./suivi.js","./carnet.js","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
+const VERSION="carnet-v46";
+const SHELL=["./","./index.html","./store.js","./common.js","./app.js","./suivi.js","./carnet.js","./jszip.min.js","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"no-cache"})))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{

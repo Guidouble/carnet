@@ -4,7 +4,7 @@
 "use strict";
 (function(root){
 /* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
-const VERSION=43;
+const VERSION=46;
 const API="https://live.swimrankings.net";
 const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 /* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
@@ -17,6 +17,14 @@ function cs(s){if(s==null)return null;s=String(s).trim().split(/\s+/)[0].replace
 /* Centièmes → "1:02.35" / "59.10". */
 const tf=c=>{if(c==null)return"—";const m=Math.floor(c/6000),s=(c%6000)/100;return m?`${m}:${s.toFixed(2).padStart(5,"0")}`:s.toFixed(2)};
 const arr=x=>Array.isArray(x)?x:Object.values(x||{}).filter(v=>v&&typeof v==="object"&&v.id!=null);
+/* Date du jour (heure locale de l'appareil) → "2026-12-04". */
+const isoDay=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+/* Délai maximal d'une requête (undefined sur un navigateur trop ancien : pas de délai). */
+const tmo=ms=>typeof AbortSignal!=="undefined"&&AbortSignal.timeout?AbortSignal.timeout(ms):undefined;
+/* fn sur chaque élément, n à la fois ; un échec donne null à sa place. */
+async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
+/* « Série 4/9 » ; en finale, les séries s'appellent A, B, C : « Finale A ». */
+const heatTxt=(code,total)=>code==null||code===""?"":/^\d+$/.test(String(code))?`Série ${code}${total?"/"+total:""}`:`Finale ${code}`;
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- calculs du Suivi ---------- */
@@ -83,6 +91,6 @@ function myKeys(athletes,mine,fallback){const out=new Set();
 /* Groupes affichés, dans l'ordre : ceux choisis, puis « Autres » (ajouts individuels et nageurs d'un groupe non choisi). Sans document : Regio Élite, Regio Espoir, Autres. */
 const myGroups=mine=>[...new Set([...(mine?(mine.groupes||[]):[ELITE,ESPOIR]).filter(g=>g&&g!=="Autres"),"Autres"])];
 
-const CU={VERSION,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
+const CU={VERSION,isoDay,tmo,pool,heatTxt,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
 root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
 })(typeof window!=="undefined"?window:globalThis);
