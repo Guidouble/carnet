@@ -6,7 +6,7 @@ const STROKE_LONG={FREE:"Nage libre",BACK:"Dos",BREAST:"Brasse",FLY:"Papillon",M
 /* Temps de base AQUA en vigueur : SCM 2026 (01.09.2026–31.08.2027), LCM 2026 (01.01–31.12.2026), en centièmes. */
 const BASE={"LCM|M|50|FREE":2091,"LCM|M|100|FREE":4640,"LCM|M|200|FREE":10200,"LCM|M|400|FREE":21996,"LCM|M|800|FREE":45212,"LCM|M|1500|FREE":87067,"LCM|M|50|BACK":2355,"LCM|M|100|BACK":5160,"LCM|M|200|BACK":11192,"LCM|M|50|BREAST":2595,"LCM|M|100|BREAST":5688,"LCM|M|200|BREAST":12548,"LCM|M|50|FLY":2227,"LCM|M|100|FLY":4945,"LCM|M|200|FLY":11034,"LCM|M|200|MEDLEY":11269,"LCM|M|400|MEDLEY":24250,"LCM|F|50|FREE":2361,"LCM|F|100|FREE":5171,"LCM|F|200|FREE":11223,"LCM|F|400|FREE":23418,"LCM|F|800|FREE":48412,"LCM|F|1500|FREE":92048,"LCM|F|50|BACK":2686,"LCM|F|100|BACK":5713,"LCM|F|200|BACK":12314,"LCM|F|50|BREAST":2916,"LCM|F|100|BREAST":6413,"LCM|F|200|BREAST":13755,"LCM|F|50|FLY":2443,"LCM|F|100|FLY":5460,"LCM|F|200|FLY":12181,"LCM|F|200|MEDLEY":12570,"LCM|F|400|MEDLEY":26365,"SCM|M|50|FREE":1990,"SCM|F|50|FREE":2283,"SCM|M|100|FREE":4484,"SCM|F|100|FREE":4993,"SCM|M|200|FREE":9861,"SCM|F|200|FREE":10936,"SCM|M|400|FREE":21225,"SCM|F|400|FREE":23025,"SCM|M|800|FREE":44046,"SCM|F|800|FREE":47400,"SCM|M|1500|FREE":84688,"SCM|F|1500|FREE":90824,"SCM|M|50|BACK":2211,"SCM|F|50|BACK":2523,"SCM|M|100|BACK":4816,"SCM|F|100|BACK":5402,"SCM|M|200|BACK":10512,"SCM|F|200|BACK":11733,"SCM|M|50|BREAST":2495,"SCM|F|50|BREAST":2837,"SCM|M|100|BREAST":5528,"SCM|F|100|BREAST":6236,"SCM|M|200|BREAST":11952,"SCM|F|200|BREAST":13250,"SCM|M|50|FLY":2132,"SCM|F|50|FLY":2372,"SCM|M|100|FLY":4768,"SCM|F|100|FLY":5271,"SCM|M|200|FLY":10685,"SCM|F|200|FLY":11932,"SCM|M|100|MEDLEY":4928,"SCM|F|100|MEDLEY":5511,"SCM|M|200|MEDLEY":10888,"SCM|F|200|MEDLEY":12163,"SCM|M|400|MEDLEY":23481,"SCM|F|400|MEDLEY":25548};
 function aquaPts(g,c,d,s,t){const b=BASE[`${c}|${g}|${d}|${s}`];return b&&t?Math.floor(1000*Math.pow(b/t,3)):0}
-const S={athletes:{},swims:[],pb:{},mine:null,sel:null,course:"SCM",period:"season",sort:"event",view:"comp",open:null,db:null};
+const S={athletes:{},swims:[],pb:{},mine:null,prefs:null,sel:null,course:"SCM",period:"season",sort:"event",view:"comp",open:null,db:null};
 try{const v=JSON.parse(localStorage.getItem("ct-ui")||"{}");Object.assign(S,{course:v.course||S.course,period:v.period||S.period,sort:v.sort||S.sort,sel:v.sel||null})}catch(e){}
 function saveUi(){try{localStorage.setItem("ct-ui",JSON.stringify({course:S.course,period:S.period,sort:S.sort,sel:S.sel}))}catch(e){}}
 
@@ -724,9 +724,9 @@ function svBlock(id,meta,ctx){if(!ctx||meta.relay||!SVM(meta.d).length)return"";
   return`<div class="svb" data-ctx="${esc(JSON.stringify(ctx))}"><div class="svrow"><span class="muted">Passages vidéo</span>${SVM(meta.d).map(x=>`<label>${x}<input class="tin svin" data-m="${x}" inputmode="decimal" autocomplete="off" placeholder="ss.cc" value="${sv[x]?fmt(sv[x]):""}" aria-label="Temps au ${x} m"></label>`).join("")}</div><div class="svres">${svRes(id,meta,ctx)}</div></div>`}
 function noteBox(id,meta,svctx){
   const n=C.notes[id]||{},t=n.tags||{};
-  return`<div class="nbox" data-nid="${esc(id)}" data-meta="${esc(JSON.stringify(meta))}"><div class="tags" role="group" aria-label="Exécution">${tagsFor(meta.d,meta.s).map(([k,l])=>{const v=t[k]||0;
-    return`<button type="button" class="tag${v>0?" plus":v<0?" minus":""}" data-tag="${k}" aria-label="${l} : ${v>0?"réussi":v<0?"à travailler":"non noté"}">${l}<span>${v>0?" +":v<0?" −":""}</span></button>`}).join("")}${+meta.d===50&&(meta.s==="FREE"||meta.s==="FLY")?`<span class="respc"><span class="muted">Respi</span><button type="button" class="respb" data-resp="-1" aria-label="Une respiration de moins">−</button><b data-respv>${n.resp||0}</b><button type="button" class="respb" data-resp="1" aria-label="Une respiration de plus">+</button></span>`:""}</div>${svBlock(id,meta,svctx)}
-    <textarea class="ntxt" id="nt-${esc(id)}" rows="2" placeholder="Note sur la course">${esc(n.text||"")}</textarea></div>`}
+  return`<div class="nbox" data-nid="${esc(id)}" data-meta="${esc(JSON.stringify(meta))}"><div class="tags" role="group" aria-label="Exécution">${tagsFor(meta.d,meta.s).filter(([k])=>shows(k)).map(([k,l])=>{const v=t[k]||0;
+    return`<button type="button" class="tag${v>0?" plus":v<0?" minus":""}" data-tag="${k}" aria-label="${l} : ${v>0?"réussi":v<0?"à travailler":"non noté"}">${l}<span>${v>0?" +":v<0?" −":""}</span></button>`}).join("")}${shows("resp")&&+meta.d===50&&(meta.s==="FREE"||meta.s==="FLY")?`<span class="respc"><span class="muted">Respi</span><button type="button" class="respb" data-resp="-1" aria-label="Une respiration de moins">−</button><b data-respv>${n.resp||0}</b><button type="button" class="respb" data-resp="1" aria-label="Une respiration de plus">+</button></span>`:""}</div>${shows("sv")?svBlock(id,meta,svctx):""}
+    ${shows("text")?`<textarea class="ntxt" id="nt-${esc(id)}" rows="2" placeholder="Note sur la course">${esc(n.text||"")}</textarea>`:""}</div>`}
 function noteMeta(m,e,a,ev){return{a,date:e.date,d:e.d,s:e.s,r:e.r,relay:!!e.relay,ev,meet:{key:m.info.key,name:m.info.name,city:m.info.city,course:e.c}}}
 
 function indCard(m,e,en,forAth,srcId){
@@ -747,7 +747,7 @@ function indCard(m,e,en,forAth,srcId){
   else if(fin)nums+=`<div class="res"><dt><label for="rt-${esc(id)}">Temps séries</label></dt><dd><input class="tin rt" id="rt-${esc(id)}" data-nid="${esc(id)}" inputmode="decimal" autocomplete="off" placeholder="0:00.00" value="${man?fmt(man):""}">${man&&ref?`<small>${dSpan(man-ref.t,true)} vs MPP</small>`:""}</dd></div>`;
   const days=[...new Set(m.sessions.map(s=>s.date))];
   const act="";
-  const sp=ref&&ref.sp&&ref.sp.length?`<details class="spl"><summary>Passages de la MPP ${c==="SCM"?"25":"50"}</summary>${splitsTable(ref)}</details>`:"";
+  const sp=ref&&ref.sp&&ref.sp.length?`<details class="spl" data-k="mpp"><summary>Passages de la MPP ${c==="SCM"?"25":"50"}</summary>${splitsTable(ref)}</details>`:"";
   return`<div class="ccard${dns?" dns":""}${e.r==="FIN"?" fin":""}${LIVE.isFresh(m,e,en.a)?" fresh":""}">${head}${forAth&&where?`<div class="muted" style="font-size:13px;margin-top:-4px">${esc(where)}</div>`:""}<dl class="nums">${nums}</dl>${act}${LIVE.extraAny(lv,res,e,ref,sp)}${noteBox(id,noteMeta(m,e,en.a,evLabel(e)+(e.r==="FIN"?" finale":"")),{c,T:lv&&lv.kind==="res"&&lv.swim!=null&&lv.place>0?lv.swim:res&&valid(res)?res.t:null,sp:lv&&lv.kind==="res"?lv.sp:res?res.sp||[]:[]})}</div>`}
 /* Finales ajoutées pendant la compétition : une carte de plus, même épreuve, round FIN. */
 function finalsOf(m,evs,ents){const x=X(m.id),out=[];
@@ -764,7 +764,7 @@ function relCard(m,e,en,forAth){
   return`<div class="ccard">${head}<dl class="nums"><div><dt>Inscription</dt><dd>${en.et?fmt(en.et):"NT"}</dd></div><div><dt>Équipe</dt><dd style="font-size:15px">${forAth?esc(en.team):en.legs.length+" nageurs"}</dd></div></dl>${legHtml}</div>`}
 
 function renderComp(){
-  const v=$("viewComp");
+  const v=$("viewComp");v.classList.toggle("nosplit",!shows("split"));
   if(!S.db){v.innerHTML=S.dbFailed?`<div class="card empty-state"><b>Base indisponible</b>Ouvre cette page connecté à ton compte Claude pour voir la feuille de route.</div>`:`<div class="card empty-state"><b>Chargement de la compétition…</b>La feuille de route apparaît dès que la base répond.</div>`;return}
   const act=shownMeets(),ms=act;
   let m=act.find(x=>x.id===C.pick)||[...act].sort((a,b)=>a.info.start.localeCompare(b.info.start))[0]||null;
@@ -778,7 +778,7 @@ function renderComp(){
   if(!days.includes(C.day))C.day=days.includes(isoToday())?isoToday():days.find(d=>d>=isoToday())||days[0];
   if(!people[C.ath])C.ath=plist[0]?.[0]||null;
   let h=`<div class="ctl">${sel}<span class="seg" role="group" aria-label="Affichage"><button data-cm="day" aria-pressed="${C.mode==="day"}">Par jour</button><button data-cm="ath" aria-pressed="${C.mode==="ath"}">Par nageur</button></span>
-    </div>
+    <button class="btn ghost" id="cPrefs">Réglages des notes</button></div>
     ${LIVE.bar(m)}<div class="ahead"><div><h2>${esc(m.info.name)}</h2><div class="meta"><span>${esc(m.info.city)}</span><span>${meetDates(m.info)}</span><span>Bassin ${m.info.course==="LCM"?"50":"25"} m</span>${m.info.end<isoToday()?`<span class="pill dq">terminée</span>`:""}</div></div>
     <div class="kpis"><div class="kpi"><b>${plist.length}</b><span>Nageurs</span></div><div class="kpi"><b>${ind.length}</b><span>Départs indiv.</span></div><div class="kpi"><b>${rel.length||LIVE.relayCount(m)}</b><span>Relais</span></div><div class="kpi"><b>${finalsOf(m,evs,ents).length}</b><span>Finales</span></div></div></div>`;
   const sessOf=e=>m.sessions.find(s=>s.n===e.sess&&s.date===e.date)||m.sessions.find(s=>s.n===e.sess)||{};
@@ -839,6 +839,7 @@ $("viewComp").addEventListener("click",e=>{
     tg.className="tag"+(nv>0?" plus":nv<0?" minus":"");tg.querySelector("span").textContent=nv>0?" +":nv<0?" −":"";tg.setAttribute("aria-label",`${l} : ${nv>0?"réussi":nv<0?"à travailler":"non noté"}`);
     writeNote(box);return}
   const b=e.target.closest("button");if(!b)return;
+  if(b.id==="cPrefs")return openPrefs();
   if(b.dataset.cm){C.mode=b.dataset.cm;saveC();renderComp()}
   else if(b.dataset.cd){C.day=b.dataset.cd;renderComp()}
 });
@@ -878,6 +879,22 @@ function refreshNoteBoxes(){document.querySelectorAll("#viewComp .nbox").forEach
   const ta=box.querySelector(".ntxt");if(ta&&document.activeElement!==ta&&ta.value!==(n.text||"")){ta.value=n.text||"";autoSize(ta)}
   const blk=box.querySelector(".svb");if(blk&&!blk.contains(document.activeElement)){const sv=n.sv||{};blk.querySelectorAll(".svin").forEach(i=>{i.value=sv[i.dataset.m]?fmt(sv[i.dataset.m]):"";i.classList.remove("bad")});
     blk.querySelector(".svres").innerHTML=svRes(id,JSON.parse(box.dataset.meta),JSON.parse(blk.dataset.ctx))}})}
+
+/* ---------- réglages des notes (onglet Compétition) ----------
+   Document privé follow/prefs { hide:[clés] } : chaque entraîneur choisit ce que ses cartes de course proposent. Sans document : tout est affiché (comme avant).
+   Clés : étiquettes (TAGL), resp = respirations, sv = passages vidéo, text = commentaire, split = temps de passage affichés (direct, résultat, MPP). */
+const PREF_ITEMS=[["Étiquettes",["dep","coul","vir","nage","fin","all","tech","deb","m1","m2","end","s_fly","s_back","s_breast","s_free"].map(k=>[k,TAGL[k]])],
+  ["Saisies",[["resp","Respirations (50 NL / Pap)"],["sv","Passages vidéo (15 / 35 m…)"],["text","Commentaire"]]],
+  ["Affichage",[["split","Temps de passage (direct, résultat, MPP)"]]]];
+function shows(k){return!(S.prefs&&(S.prefs.hide||[]).includes(k))}
+function renderPrefs(){const p=$("prefsPanel");if(p.hidden)return;
+  CU.paint(p,`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Réglages des notes</h3><button class="btn ghost" id="prefsClose">Fermer</button></div>
+    <p class="muted" style="margin:0 0 6px;font-size:14px">Ce que tes cartes de course proposent dans l'onglet Compétition. Réglage personnel, sur tous tes appareils. Les notes déjà prises restent enregistrées.</p>
+    ${PREF_ITEMS.map(([t,items])=>`<div class="sesslbl" style="margin-top:10px;font-weight:600">${t}</div><div class="mgrp">${items.map(([k,l])=>`<label><input type="checkbox" data-pref="${k}"${shows(k)?" checked":""}> ${esc(l)}</label>`).join("")}</div>`).join("")}`)}
+function openPrefs(){const p=$("prefsPanel");p.hidden=false;CU.unpaint(p);renderPrefs();p.scrollIntoView({block:"nearest"})}
+$("prefsPanel").addEventListener("change",e=>{const c=e.target.closest("[data-pref]");if(!c)return;const k=c.dataset.pref,h=new Set((S.prefs&&S.prefs.hide)||[]);
+  if(c.checked)h.delete(k);else h.add(k);S.prefs={hide:[...h]};if(S.db)S.db.collection("follow").doc("prefs").set(S.prefs).catch(()=>{});renderComp()});
+$("prefsPanel").addEventListener("click",e=>{if(e.target.id==="prefsClose")$("prefsPanel").hidden=true});
 
 /* ---------- mes nageurs : choix des groupes ----------
    Document privé follow/mine { groupes, plus, moins } : chaque entraîneur a le sien (le script le sépare). Chaque changement s'enregistre aussitôt. */
@@ -934,7 +951,9 @@ function firstRun(){if(mineAsked||isAdmin()||S.mine||!S.db)return;const st=Store
   Store.onProfile(()=>{applyProfile();render();renderMine();firstRun()});
   Store.onStatus(()=>firstRun());
   /* follow/mine : mes nageurs (document privé, voir « mes nageurs »). Les favoris du Suivi (follow/favs) sont lus par suivi.js. */
-  db.collection("follow").onSnapshot(s=>{const d=s.docs.find(x=>x.id==="mine"),v=d?d.data():null;
+  db.collection("follow").onSnapshot(s=>{const pd=s.docs.find(x=>x.id==="prefs"),pv=pd?pd.data():null;
+    if(JSON.stringify(pv)!==JSON.stringify(S.prefs)){S.prefs=pv;if(S.view==="comp"&&!typingNote())renderComp();renderPrefs()}
+    const d=s.docs.find(x=>x.id==="mine"),v=d?d.data():null;
     if(JSON.stringify(v)===JSON.stringify(S.mine))return;S.mine=v;applyProfile();if(gotA&&gotS)render();renderMine()},e=>console.warn(e));
   db.collection("athletes").onSnapshot(s=>{S.athletes={};s.docs.forEach(d=>S.athletes[d.id]=d.data());gotA=true;if(gotS)render();renderMine()},e=>console.warn(e));
   /* Deux formes coexistent : un document par nageur et par compétition (imports Lenex),

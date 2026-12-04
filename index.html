@@ -104,8 +104,9 @@ section+section{margin-top:22px}
 .empty-state{padding:28px;text-align:center;color:var(--muted)}
 .empty-state b{display:block;color:var(--fg);font-size:17px;margin-bottom:6px}
 #importPanel{margin-bottom:16px;padding:16px}
-#minePanel{margin-bottom:16px;padding:16px}
-#minePanel h3{margin:0 0 8px;font-family:var(--display);font-size:20px}
+#minePanel,#prefsPanel{margin-bottom:16px;padding:16px}
+#viewComp.nosplit details.spl[data-k="sp"],#viewComp.nosplit details.spl[data-k="mpp"]{display:none}
+#minePanel h3,#prefsPanel h3{margin:0 0 8px;font-family:var(--display);font-size:20px}
 .mgrp{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 4px}.mgrp label{display:inline-flex;gap:6px;align-items:center;font-size:15px;min-height:32px}
 .mres{max-height:260px;overflow:auto;margin-top:6px}.mres .svrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 #importPanel h3{margin:0 0 8px;font-family:var(--display);font-size:20px}
@@ -203,6 +204,7 @@ tr.hasnote td{border-bottom:0}
 
 <div id="importPanel" class="card" hidden></div>
 <div id="minePanel" class="card" hidden></div>
+<div id="prefsPanel" class="card" hidden></div>
 
 <div class="filters" id="filters" hidden>
   <span><label>Bassin</label><span class="seg" role="group" aria-label="Bassin">

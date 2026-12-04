@@ -128,6 +128,28 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       assert.ok(!(await local(A,"notes")).includes(nid));assert.equal(await A.evaluate(id=>!!C.notes[id],nid),false);
       assert.ok(!(await local(B,"notes")).some(id=>Object.keys(F.data.notes).includes(id)))});
 
+    await t.test("réglages des notes : Cylia ne garde que Départ, Coulées, Virages, Nage ; rien ne change chez moi",async()=>{
+      await tab(B,"tabComp");await B.click("#cPrefs");await B.waitForSelector("#prefsPanel:not([hidden])");
+      const keep=["dep","coul","vir","nage"];
+      for(const k of await B.evaluate(()=>[...document.querySelectorAll("#prefsPanel [data-pref]")].map(i=>i.dataset.pref)))
+        if(!keep.includes(k))await B.uncheck(`#prefsPanel [data-pref="${k}"]`);
+      await B.click("#prefsClose");await synced(B);
+      const doc=JSON.parse(rows("follow").find(r=>r.id==="cylia__prefs").json);
+      assert.deepEqual(doc.hide.sort(),["all","deb","end","fin","m1","m2","resp","s_back","s_breast","s_fly","s_free","split","sv","tech","text"]);
+      const card=async(page,a)=>page.evaluate(a=>{const box=[...document.querySelectorAll("#viewComp .nbox")].find(b=>b.dataset.nid.startsWith(a+"__"));const c=box.closest(".ccard");
+        return{tags:[...box.querySelectorAll(".tag")].map(t=>t.dataset.tag),text:!!box.querySelector(".ntxt"),resp:!!box.querySelector(".respc"),sv:!!box.querySelector(".svin"),
+          split:[...c.querySelectorAll("details.spl")].filter(d=>getComputedStyle(d).display!=="none"&&/passage/i.test(d.textContent)).length}},a);
+      const cb=await card(B,F.club[0]);await shot(B,"4-collegue-notes-reduites");
+      assert.deepEqual(cb,{tags:["dep","coul","vir","nage"],text:false,resp:false,sv:false,split:0});
+      /* La note écrite plus tôt n'est pas perdue : elle reste dans le Sheet et réapparaît si elle réaffiche le commentaire. */
+      assert.equal(JSON.parse(rows("notes").find(r=>r.id===`cylia__${F.club[0]}__${F.today}__50-FREE`).json).text,"Note de Cylia");
+      const tg=`#viewComp .nbox[data-nid="${F.club[0]}__${F.today}__50-FREE"] .tag[data-tag="coul"]`;await B.click(tg);await B.waitForTimeout(1500);await synced(B);
+      assert.deepEqual(JSON.parse(rows("notes").find(r=>r.id===`cylia__${F.club[0]}__${F.today}__50-FREE`).json).tags,{coul:1});
+      await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(1000);await tab(A,"tabComp");
+      const ca=await card(A,F.admin[0]);
+      assert.deepEqual(ca,{tags:["dep","coul","vir","nage","fin"],text:true,resp:true,sv:true,split:ca.split});
+      assert.equal(await A.evaluate(()=>S.prefs),null);assert.deepEqual([A.errs,B.errs],[[],[]])});
+
     await t.test("collègue : onglet Tests inaccessible même via l'état enregistré ; une écriture tests ne bloque pas la file",async()=>{
       await B.evaluate(()=>sessionStorage.setItem("ct-view","tests"));await B.reload();await B.waitForFunction(()=>document.querySelectorAll("#side .sw").length===46,null,{timeout:20000});
       assert.equal(await B.evaluate(()=>S.view),"ath");assert.equal(await B.isVisible("#viewTests"),false);assert.equal(await B.isVisible("#minePanel"),false);
