@@ -17,9 +17,12 @@ function merge(a,b){const o=(a&&typeof a==="object"&&!Array.isArray(a))?{...a}:{
   for(const k in b){const v=b[k];o[k]=(v&&typeof v==="object"&&!Array.isArray(v))?merge(o[k],v):v}return o}
 const clone=x=>x==null?x:JSON.parse(JSON.stringify(x));
 
-function openIdb(){return new Promise((res,rej)=>{const r=indexedDB.open(DBN,1);
+/* Safari (iPhone) laisse parfois l'ouverture de la base sans réponse : on réessaie une fois après 4 s, puis on abandonne avec un message. */
+function openIdb1(ms){return new Promise((res,rej)=>{const r=indexedDB.open(DBN,1);
+  const t=setTimeout(()=>rej(new Error("La base de l'appareil ne répond pas.")),ms);
   r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("docs",{keyPath:"k"});d.createObjectStore("outbox",{keyPath:"n",autoIncrement:true});d.createObjectStore("meta")};
-  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+  r.onsuccess=()=>{clearTimeout(t);res(r.result)};r.onerror=()=>{clearTimeout(t);rej(r.error||new Error("Base de l'appareil : erreur à l'ouverture."))}})}
+function openIdb(){return openIdb1(4000).catch(()=>openIdb1(6000))}
 function tx(store,mode,fn){return new Promise((res,rej)=>{const t=idb.transaction(store,mode);const s=t.objectStore(store);let out;Promise.resolve(fn(s)).then(v=>out=v);t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 const reqP=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function getAll(store){return tx(store,"readonly",s=>reqP(s.getAll()))}
