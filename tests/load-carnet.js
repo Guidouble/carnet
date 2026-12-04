@@ -14,4 +14,4 @@ module.exports=function loadCarnet(){
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT,"carnet.js"),"utf8"),ctx,{filename:"carnet.js"});
   /* Les const du script ne sont pas des propriétés globales : on les lit par une seconde exécution dans le même contexte. */
-  return vm.runInContext("({S,BASE,aquaPts,toCs,valid,racesOf,bests,splitBests,pbBests,mppOf,resultOf,fmt})",ctx)};
+  return vm.runInContext("({S,BASE,aquaPts,toCs,valid,racesOf,bests,splitBests,pbBests,mppOf,resultOf,fmt,rosterList,grpOf,ELITE,ESPOIR})",ctx)};
