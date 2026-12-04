@@ -63,3 +63,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - **Réglages des notes** (onglet Compétition, bouton « Réglages des notes ») : chaque entraîneur choisit ce que ses cartes de course proposent : chaque étiquette (Départ, Coulées, Virages, Nage, Finish, Allure, Technique, Début, 1re / 2e moitié, Fin, nages du 4 nages), respirations, passages vidéo, commentaire, et l'affichage des temps de passage (direct, résultat, MPP). Document privé `follow/prefs { hide:[…] }`, sur tous ses appareils ; sans document, tout est affiché comme avant. Une note déjà prise n'est jamais effacée par un réglage : un commentaire masqué reste dans le Sheet et réapparaît si on le réaffiche.
 - Cylia : `follow/cylia__prefs` déjà enregistré dans le Sheet : seules Départ, Coulées, Virages et Nage restent. Elle peut le changer elle-même.
 - Test : `tests/v40.e2e.test.js`, « réglages des notes » (cartes de Cylia réduites à ces quatre étiquettes, commentaire déjà écrit conservé, cartes de l'admin inchangées). 63 tests, tous verts.
+
+## v42
+
+- Lien de connexion (`#cfg=`) ouvert sur un appareil déjà connecté avec une autre clé : l'appli demande avant de changer de compte (« Cet appareil est déjà connecté (compte « gj »)… Remplacer la connexion ? »). Avant, le lien de Cylia ouvert sur l'appareil de l'admin le basculait sans prévenir sur le compte de Cylia : plus d'onglet Tests, Compétition vide, notes masquées. Test : `tests/v40.e2e.test.js`. 64 tests, tous verts.

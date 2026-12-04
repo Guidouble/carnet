@@ -69,7 +69,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.waitForFunction(()=>Store.status().pending===1);
       const before={notes:await local(A,"notes"),follow:await local(A,"follow"),athletes:await local(A,"athletes"),tests:await local(A,"tests")};
       srv.root=ROOT;net.gasDown=false;await A.reload();
-      await A.waitForFunction(()=>CU.VERSION===41&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
+      await A.waitForFunction(()=>CU.VERSION===42&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
       assert.ok(rows("notes").some(r=>r.id==="gj__note-v39-en-attente"),"écriture en attente envoyée chez l'admin");
       assert.deepEqual(await local(A,"notes"),before.notes);assert.deepEqual(await local(A,"athletes"),before.athletes);assert.deepEqual(await local(A,"tests"),before.tests);
       assert.deepEqual(await local(A,"follow"),[...new Set([...before.follow,"mine"])].sort());
@@ -156,6 +156,13 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       const n0=rows("tests").length;
       await B.evaluate(()=>{S.db.collection("tests").doc("x").set({});S.db.collection("meetx").doc("essai").set({dns:{},fin:{},t:{}})});await B.waitForTimeout(800);await synced(B);
       assert.equal(rows("tests").length,n0);assert.ok(rows("meetx").some(r=>r.id==="essai"));assert.deepEqual(B.errs,[])});
+
+    await t.test("lien d'un autre entraîneur ouvert sur l'appareil admin : refusé si on répond non, l'appareil reste admin",async()=>{
+      const msgs=[];A.removeAllListeners("dialog");A.on("dialog",d=>{msgs.push(d.message());d.type()==="confirm"?d.dismiss():d.accept()});
+      await A.goto("about:blank");await A.goto(cfgLink(BASE,K.coach));await A.waitForFunction(()=>document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await A.waitForTimeout(500);
+      assert.ok(msgs.some(x=>x.includes("déjà connecté")&&x.includes("gj")));
+      assert.deepEqual(await A.evaluate(()=>[Store.profile().role,Store.config().k,location.hash]),["admin",K.admin,""]);
+      A.removeAllListeners("dialog");A.on("dialog",d=>d.accept())});
 
     await t.test("compétition commune créée depuis le direct sur les deux appareils : aucun engagé ne disparaît",async()=>{
       const a=F.athletes[F.admin[5]],c=F.athletes[F.club[5]],T=F.today;
