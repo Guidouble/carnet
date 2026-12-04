@@ -299,6 +299,16 @@ const showEv=x=>!F.hideHeats||roundOf(x)!=="séries";
 const heatBtn=()=>`<button class="cbtn" data-svact="heats" aria-pressed="${!F.hideHeats}">${F.hideHeats?"Séries masquées":"Séries"}</button>`;
 function favBtn(st,a){const on=isFav(a),p={id:favId(a),n:nameOf(a),club:clubName(st,a.clubid),swrid:a.swrid||"",yob:yobOf(a)};
   return`<button class="svstar${on?" on":""}" data-svfav="${h(JSON.stringify(p))}" aria-label="${on?"Retirer des favoris":"Ajouter aux favoris"}">${on?"★":"☆"}</button>`}
+/* Meilleur temps nagé plus tôt dans la même compétition (tour précédent de la même épreuve, ou autre épreuve même distance et nage).
+   Le PB affiché pour une course est le PB au moment de cette course : une demi-finale plus lente que la série n'est pas un PB. */
+const RND={"séries":0,"demi-finale":1,"finale":2};
+function evBefore(p,q){const dp=p.date||"",dq=q.date||"";if(dp!==dq)return dp<dq;const tp=p.time||"",tq=q.time||"";if(tp&&tq&&tp!==tq)return tp<tq;
+  return(RND[roundOf(p)]??1)<(RND[roundOf(q)]??1)}
+function meetBest(st,a,x,eid){const f=st.ath[a.id];let b=null;if(!f)return b;
+  for(const r of f.results||[]){const y=st.events[r.eventid];if(!y||y.isrelay||String(r.eventid)===eid)continue;
+    if(String(y.distance)!==String(x.distance)||String(y.stroke)!==String(x.stroke)||!evBefore(y,x))continue;
+    const t=cs(r.swimtime);if(t==null||isDq(r.status)||!(+r.place>0))continue;if(b==null||t<b)b=t}
+  return b}
 function rowHtml(st,it,opt){
   const fi=!!(opt&&opt.fiche),{a,x,r,en}=it,k=st.id+"|"+it.eid+"|"+a.id,open=F.open.has(k),d=parseInt(x.distance,10);
   const club=clubName(st,a.clubid),src=r||en||{},hw=heatOf(st,it.eid,src,a.id),where=whereTxt(hw);
@@ -308,6 +318,7 @@ function rowHtml(st,it,opt){
   const ent=cs(src.entrytime),stroke=SR_STROKE[String(x.stroke)],mk=rosterKey(a);let pb=src.pbest?cs(src.pbest.swimtime):null;
   if(mk&&typeof mppOf==="function"){const m=mppOf(mk,d,stroke,String(st.main.course)==="1"?"LCM":"SCM",st.main.startdate);if(m&&(pb==null||m.t<pb))pb=m.t}
   if(st.wa){const w=waPbOf(st,a,x);if(w!=null&&(pb==null||w<pb))pb=w}
+  const mb=meetBest(st,a,x,it.eid);if(mb!=null&&(pb==null||mb<pb))pb=mb;
   const refs=[ent!=null?"Insc. "+tf(ent):"",pb!=null?"PB "+tf(pb):""].filter(Boolean).join(" · ");
   let right="",badges="",det="";
   if(r&&(r.swimtime||r.status)){
@@ -320,7 +331,7 @@ function rowHtml(st,it,opt){
     if(r.record)badges+=`<span class="pill" style="background:#fdf0c2;color:#8a5a00">${h(r.record)}</span>`;
     const q=/^[A-HRQ]$/.test(r.qualcode||"")?r.qualcode:"";
     if(q)badges+=`<span class="pill" style="background:var(--accent-soft);color:var(--accent)">${q==="R"?"Réserve":q==="Q"?"Qualif.":"Finale "+q}</span>`;
-    if((r.flag&&r.flag.text==="PB")||(!dq&&t!=null&&pb!=null&&t<pb))badges+=`<span class="pill" style="background:var(--accent);color:#fff">PB</span>`;
+    if(!dq&&t!=null&&(pb!=null?t<pb:r.flag&&r.flag.text==="PB"))badges+=`<span class="pill" style="background:var(--accent);color:#fff">PB</span>`;
     if(g&&st.res[it.eid]&&+st.res[it.eid].status<5)badges+=`<span class="pill dq" style="color:var(--muted)">provisoire</span>`;
     if(open){
       const sp=splitsOf(r,d),lead=place===1?ok[1]:ok[0],lf=lead&&st.ath[lead.athleteid],lr=lf&&(lf.results||[]).find(y=>String(y.eventid)===it.eid),L={};
