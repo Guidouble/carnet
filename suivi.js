@@ -5,7 +5,7 @@
    Favoris : collection "follow", document "favs" : { list:{ <id>:{n,club,swrid,yob} } } — id = swrid, sinon nom + année. */
 "use strict";
 (function(){
-const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,meetBest,isPbSwim,waCourse}=CU;
+const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
 const POLL_MS=30000;
 const SR_GENDER={"1":"Messieurs","2":"Dames","3":"Mixte"};
 const SNAME={FREE:"NL",BACK:"Dos",BREAST:"Brasse",FLY:"Pap",MEDLEY:"4N"};
@@ -469,23 +469,23 @@ function ficheHtml(st,barH){
 /* Une erreur d'affichage laissait l'onglet figé sans explication : elle est maintenant affichée, avec un bouton pour repartir de zéro. */
 function render(){
   try{render0()}catch(e){console.error("Suivi :",e);const v=document.getElementById("viewSuivi");
-    if(v)v.innerHTML=`<div class="card empty-state"><b>Erreur d'affichage</b>${h(String(e&&e.message||e))}<div style="margin-top:10px"><button class="btn ghost" data-svact="reset">Réessayer</button></div></div>`}}
+    if(v){unpaint(v);v.innerHTML=`<div class="card empty-state"><b>Erreur d'affichage</b>${h(String(e&&e.message||e))}<div style="margin-top:10px"><button class="btn ghost" data-svact="reset">Réessayer</button></div></div>`}}}
 function render0(){
   const v=document.getElementById("viewSuivi");if(!v||typeof S==="undefined"||S.view!=="suivi")return;
   if(v.contains(document.activeElement)&&document.activeElement.id==="svQ"&&render.keepQ)return;
   const st=F.meet&&F.st[F.meet];
   /* Liste des nageurs arrivée après coup : refaire la recherche des compétitions. */
   if(F.groups&&!F.scanning&&rosterN()&&F.found._r!==rosterN()&&Date.now()-(F.scanTry||0)>60000){F.scanning=true;F.scanTry=Date.now();scan().catch(()=>{}).finally(()=>{F.scanning=false;render()})}
-  if(!F.groups){v.innerHTML=`<div class="card empty-state"><b>Chargement des compétitions…</b></div>`;groups().then(()=>{render();scan().then(render).catch(()=>{})}).catch(()=>{v.innerHTML=`<div class="card empty-state"><b>Hors ligne</b>La liste des compétitions n'a pas pu être chargée.</div>`});return}
+  if(!F.groups){paint(v,`<div class="card empty-state"><b>Chargement des compétitions…</b></div>`);groups().then(()=>{render();scan().then(render).catch(()=>{})}).catch(()=>{paint(v,`<div class="card empty-state"><b>Hors ligne</b>La liste des compétitions n'a pas pu être chargée.</div>`)});return}
   if(!F.meet&&F.nation!=="INT"){const ids=Object.keys(F.found).filter(k=>k!=="_at"),all=F.groups.flatMap(x=>x.meets||[]),ms=ids.map(id=>all.find(m=>String(m.id)===id)).filter(Boolean).sort((a,b)=>Math.abs(Date.parse(a.startdate)-Date.now())-Math.abs(Date.parse(b.startdate)-Date.now()));
     if(ms[0]){F.meet=String(ms[0].id);return render()}}
   if(F.nation==="INT"&&!F.waList&&!F.waErr&&!F.waBusy){F.waBusy=true;WA.list().then(()=>{F.waBusy=false;render()},e=>{F.waBusy=false;F.waErr=e.message;render()})}
   let html=head(st);
-  if(F.nation==="INT"&&F.waErr&&!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}<div style="margin-top:10px"><button class="btn ghost" data-svact="retrywa">Réessayer</button></div></div>`;return}
-  if(!F.meet){v.innerHTML=html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`;return}
-  if(st&&!st.main&&st.err){v.innerHTML=html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`;return}
-  if(!st||!st.main){v.innerHTML=html+`<div class="card empty-state"><b>Chargement…</b></div>`;if(!F.busy)refresh(true);return}
-  if(F.ath){if(F.ath.meet!==F.meet)F.ath=null;else{v.innerHTML=ficheHtml(st,bar(st));return}}
+  if(F.nation==="INT"&&F.waErr&&!F.meet){paint(v,html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}<div style="margin-top:10px"><button class="btn ghost" data-svact="retrywa">Réessayer</button></div></div>`);return}
+  if(!F.meet){paint(v,html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`);return}
+  if(st&&!st.main&&st.err){paint(v,html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`);return}
+  if(!st||!st.main){paint(v,html+`<div class="card empty-state"><b>Chargement…</b></div>`);if(!F.busy)refresh(true);return}
+  if(F.ath){if(F.ath.meet!==F.meet)F.ath=null;else{paint(v,ficheHtml(st,bar(st)));return}}
   html+=bar(st);if(F.mode==="fav"&&F.manage)html+=manageHtml(st);
   if(F.mode==="all"&&!st.wa)return allSR(st,v,html);
   if(!st.wa&&!F.busy&&st.lastOk&&selected(st).map(a=>a.id).join(",")!==st.usedSel)refresh(false);
@@ -495,9 +495,9 @@ function render0(){
   if(st.wa&&!its.some(i=>i.x.date===F.day)&&!rel.some(o=>o.x.date===F.day)){
     if(!days.includes(F.day))F.day=days[0];
     const why=F.mode==="fav"?"Aucun de tes favoris ne nage ce jour-là.":F.mode==="club"?"Pas de nageur suisse ce jour-là.":F.mode==="all"?"Pas d'épreuve ce jour-là.":clubsOf(st).length?"Personne de ces pays ce jour-là.":"Ajoute un ou plusieurs pays.";
-    v.innerHTML=html+dayCtl()+`<div class="card empty-state">${h(why)}</div>`;return}
+    paint(v,html+dayCtl()+`<div class="card empty-state">${h(why)}</div>`);return}
   if(!its.length&&!rel.length){const why=F.mode==="fav"?(Object.keys(F.favs).length?"Aucun de tes favoris n'est inscrit à cette compétition.":"Tu n'as pas encore de favoris : « Gérer / ajouter » ou ☆ dans un classement."):F.mode==="club"?(myClubOf(st)?(F.busy?"Chargement…":"Pas encore de données pour ton club."):rosterN()?"Aucun nageur du carnet n'est inscrit à cette compétition.":"Chargement des nageurs du carnet…"):clubsOf(st).length?"Pas d'inscription publiée pour ces clubs.":"Ajoute un ou plusieurs clubs.";
-    v.innerHTML=html+`<div class="card empty-state">${h(why)}</div>`;return}
+    paint(v,html+`<div class="card empty-state">${h(why)}</div>`);return}
   if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
   html+=dayCtl();
   /* Épreuves individuelles et relais du jour, mêlés dans l'ordre horaire. */
@@ -512,8 +512,7 @@ function render0(){
       ${F.mode==="all"&&isCol(st,o.eid)?"":rk||F.mode==="all"?relayRankHtml(st,o.eid):`<div class="card">${o.rows.map(r=>relayHtml(st,o.eid,o.x,r)).join("")}</div>`}</section>`})}
   if(!secs.length)html+=`<div class="card empty-state">${F.hideHeats?"Pas de demi-finale ni de finale ce jour-là. Touche « Séries masquées » pour voir les séries.":"Rien ce jour-là."}</div>`;
   html+=secs.sort((p,q)=>tkey(p.x).localeCompare(tkey(q.x))||(+p.x.number)-(+q.x.number)).map(s=>s.html).join("");
-  const op=new Set([...document.querySelectorAll("#viewSuivi details[open]")].map(x=>x.dataset.k));
-  v.innerHTML=html;for(const x of v.querySelectorAll("details"))if(op.has(x.dataset.k))x.open=true}
+  paint(v,html)}
 function evHead(st,eid,x,btn){const R=st.res[eid],{legN,count}=relDims(x);
   return`<div class="evh">${x.number?`<b>Épr. ${h(x.number)}</b>`:""}<span class="evn">${x.isrelay?`Relais ${count}×${legN}`:parseInt(x.distance,10)} ${h(SNAME[SR_STROKE[String(x.stroke)]]||"")}</span><span class="muted">${h(SR_GENDER[String(x.gender)]||"")}${roundOf(x)?" · "+roundOf(x):""}${x.time?" · "+h(x.time):""}${R?(+R.status===5?" · officiel":+R.status===3||+R.status===4?" · en cours":""):""}</span><span style="flex:1"></span>${btn}</div>`}
 
@@ -526,7 +525,7 @@ function allSR(st,v,html){
   for(const[eid,x]of evs.filter(([,x])=>x.date===F.day&&showEv(x)).sort((p,q)=>tkey(p[1]).localeCompare(tkey(q[1]))||(+p[1].number)-(+q[1].number))){
     const body=x.isrelay?relayRankHtml(st,eid):`<div class="card">${st.res[eid]||hmap(st,eid)?rankHtml(st,eid):'<div class="svdet muted">Pas encore de résultats.</div>'}</div>`;
     html+=`<section class="svev">${evHead(st,eid,x,colBtn(st,eid))}${isCol(st,eid)?"":body}</section>`}
-  v.innerHTML=html}
+  paint(v,html)}
 
 /* ---------- interactions ---------- */
 document.addEventListener("click",e=>{
