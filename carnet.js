@@ -945,7 +945,9 @@ function firstRun(){if(mineAsked||isAdmin()||S.mine||!S.db)return;const st=Store
 
 /* ---------- base ---------- */
 (async()=>{
-  const db=await Store.ready();SYNC.mount();SYNC.hashConfig();
+  let db;try{db=await Store.ready()}catch(e){console.error(e);if(window.BOOT)BOOT.fail(String(e&&e.message||e));return}
+  try{SYNC.mount();SYNC.hashConfig()}catch(e){console.error(e)}
+  if(window.BOOT)BOOT.ok=true;
   if(!db){S.dbFailed=true;if(S.view==="comp")renderComp();$("athBody").innerHTML=`<div class="card empty-state"><b>Base indisponible</b>Ouvre cette page connecté à ton compte Claude pour voir les temps.</div>`;return}
   S.db=db;let gotA=false,gotS=false;
   Store.onProfile(()=>{applyProfile();render();renderMine();firstRun()});

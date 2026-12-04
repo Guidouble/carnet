@@ -67,3 +67,11 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v42
 
 - Lien de connexion (`#cfg=`) ouvert sur un appareil déjà connecté avec une autre clé : l'appli demande avant de changer de compte (« Cet appareil est déjà connecté (compte « gj »)… Remplacer la connexion ? »). Avant, le lien de Cylia ouvert sur l'appareil de l'admin le basculait sans prévenir sur le compte de Cylia : plus d'onglet Tests, Compétition vide, notes masquées. Test : `tests/v40.e2e.test.js`. 64 tests, tous verts.
+
+## v43
+
+- **Démarrage surveillé** : si l'appli n'a pas ouvert sa base au bout de 12 s, « Chargement de la compétition… » est remplacé par « Le démarrage n'a pas abouti », la cause (erreur de script, base de l'appareil sans réponse, délai dépassé) et deux boutons : **Recharger** et **Réparer l'appli**. Réparer vide le cache de l'appli (service worker et fichiers), puis recharge. Il ne touche ni aux données de l'appareil ni à la connexion.
+- Base de l'appareil (IndexedDB) : l'ouverture est réessayée une fois si elle ne répond pas en 4 s. Safari sur iPhone la laisse parfois sans réponse.
+- Une erreur dans le panneau de synchronisation n'empêche plus l'appli de démarrer.
+- En-tête : « Carnet d'entraînement », « Lausanne Aquatique » en petit à côté (en dessous sur téléphone), puis les groupes et la version sur la ligne suivante. Même nom dans le titre de l'onglet et pour l'appli installée.
+- Test : `tests/boot.e2e.test.js` (cas normal, base sans réponse, fichier en erreur). 68 tests, tous verts.
