@@ -31,7 +31,8 @@ async function autoLink(m){
     const c=sl(m.info.city);const hit=all.find(x=>x.startdate===m.info.start&&sl(x.city)===c)||all.find(x=>x.startdate===m.info.start&&(sl(x.city).includes(c)||c.includes(sl(x.city))));
     L.links[m.id]=hit?String(hit.id):null;ls.set("cl-links",L.links);return L.links[m.id]}catch(e){return null}}
 /* --- données du direct, gardées sur l'appareil : sans réseau, la dernière version chargée reste affichée --- */
-function rosterKeys(){return new Set(typeof S!=="undefined"?Object.keys(S.athletes||{}):[])}
+/* Nageurs du carnet suivis par l'entraîneur : une fiche marquée mine:false (nageur du club importé, pas à moi) est exclue. */
+function rosterKeys(){return new Set(typeof S!=="undefined"?Object.entries(S.athletes||{}).filter(([,a])=>a&&a.mine!==false).map(([k])=>k):[])}
 function saveSr(st){
   const keep=rosterKeys(),byKey={};for(const[k,a]of Object.entries(st.byKey||{}))if(keep.has(k)||(st.club&&String(a.clubid)===st.club))byKey[k]=a;
   const base={id:st.id,main:st.main,events:st.events,agegroups:st.agegroups,byKey,club:st.club,ath:st.ath,heats:st.heats,stamp:st.stamp,lastOk:st.lastOk,clubFile:st.clubFile,now:st.now};
