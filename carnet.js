@@ -63,16 +63,19 @@ function maxPts(races){let b=null;for(const r of races)if(valid(r)&&(!b||r.p>b.p
 function age(birth,date){if(!birth)return null;return +date.slice(0,4)-+birth.slice(0,4)}
 
 /* ---------- rendu : liste ---------- */
+/* Groupes du club (noms de Team Manager / appli d'engagements). Les anciennes valeurs « Elite » / « Espoir » du carnet sont lues comme Regio Élite / Regio Espoir. */
+const ELITE="Regio Élite",ESPOIR="Regio Espoir",GRP_OLD={Elite:ELITE,Espoir:ESPOIR};
+const grpOf=a=>GRP_OLD[a&&a.group]||(a&&a.group)||"Autres";
 function rosterList(){
-  const groups={Elite:[],Espoir:[],Autres:[]};
-  for(const[k,a]of Object.entries(S.athletes)){if(a.mine===false)continue;(groups[a.group]||groups.Autres).push([k,a])}
+  const groups={[ELITE]:[],[ESPOIR]:[],Autres:[]};
+  for(const[k,a]of Object.entries(S.athletes)){if(a.mine===false)continue;(groups[grpOf(a)]||groups.Autres).push([k,a])}
   for(const g in groups)groups[g].sort((x,y)=>x[1].last.localeCompare(y[1].last,"fr"));
   return groups;
 }
 function renderSide(){
   const groups=rosterList();let html="",opts="";
   for(const[g,list]of Object.entries(groups)){if(!list.length)continue;
-    html+=`<div class="grp">${g==="Autres"?"Autres":g+" Regio"}</div>`;opts+=`<optgroup label="${esc(g)}">`;
+    html+=`<div class="grp">${esc(g)}</div>`;opts+=`<optgroup label="${esc(g)}">`;
     for(const[k,a]of list){const best=maxPts(filtered(racesOf(k)))||S.pb[k];
       html+=`<button class="sw${best?"":" empty"}" data-k="${esc(k)}" aria-current="${k===S.sel}"><span>${esc(a.first)} ${esc(a.last)}</span></button>`;
       opts+=`<option value="${esc(k)}"${k===S.sel?" selected":""}>${esc(a.first)} ${esc(a.last)}</option>`}
@@ -93,7 +96,7 @@ function renderAth(){
   const sr=a.swrid?`<a href="https://www.swimrankings.net/index.php?page=athleteDetail&athleteId=${esc(a.swrid)}" target="_blank" rel="noopener">swimrankings ↗</a>`:"";
   const ageNow=a.birth?`${a.birth.slice(0,4)} · ${today().getFullYear()-+a.birth.slice(0,4)} ans cette année`:"année de naissance inconnue";
   let html=`<div class="ahead"><div><h2>${esc(a.first)} ${esc(a.last)}</h2>
-    <div class="meta"><span>${esc(a.group||"")} Regio</span><span>${ageNow}</span>${sr}</div></div>
+    <div class="meta"><span>${esc(grpOf(a))}</span><span>${ageNow}</span>${sr}</div></div>
     <div class="kpis"><div class="kpi"><b>${top?top.p:"—"}</b><span>Meilleurs pts</span></div>
     <div class="kpi"><b>${top?evName(top.d,top.s):"—"}</b><span>Meilleure course</span></div>
     <div class="kpi"><b>${races.filter(valid).length}</b><span>Courses · ${nMeets} compét.</span></div></div></div>`;
@@ -174,6 +177,7 @@ function lapsHtml(e){const l=laps600(e);return l.map((x,i)=>x?`${fmt(x)}${i&&l[0
 const T25=[["FLY","Pap"],["BACK","Dos"],["BREAST","Brasse"],["FREE","NL"]];
 const T={sessions:[],cur:null,group:"all",hist:null,showLac:true,confirmDel:false,status:""};
 try{Object.assign(T,JSON.parse(localStorage.getItem("ct-tests")||"{}"),{sessions:[],confirmDel:false,status:""})}catch(e){}
+if(T.group==="Elite")T.group="Regio Élite";else if(T.group==="Espoir")T.group="Regio Espoir";
 function saveT(){try{localStorage.setItem("ct-tests",JSON.stringify({cur:T.cur,group:T.group,hist:T.hist,showLac:T.showLac,mode:T.mode,rtype:T.rtype,n25:T.n25}))}catch(e){}}
 function parseTime(s){
   s=String(s).trim().replace(/,/g,".").replace(/'/g,":");if(!s)return null;let m;
@@ -200,7 +204,7 @@ function writeEntry(docId,k,f,v){
   writeQ[docId]=(writeQ[docId]||Promise.resolve()).then(run).then(()=>setStatus("Enregistré"),err=>setStatus("Échec de l'enregistrement ("+(err.code||"erreur")+"). Ressaisis la valeur.",true));
 }
 function setStatus(t,bad){T.status=t;const el=$("tStatus");if(el){el.textContent=t;el.className="msg"+(bad?" err":"")}}
-function testRoster(){const g=rosterList();return(T.group==="all"?[...g.Elite,...g.Espoir,...g.Autres]:g[T.group]||[])}
+function testRoster(){const g=rosterList();return(T.group==="all"?[...g[ELITE],...g[ESPOIR],...g.Autres]:g[T.group]||[])}
 /* Écarts : négatif = plus rapide (vert), positif = plus lent (orange). */
 function dSpan(d,small){if(d==null||Number.isNaN(d))return"";const c=d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)";
   return`<span class="dlt" style="color:${c}${small?";font-size:11px":""}">${d<0?"−":d>0?"+":"±"}${fmt(Math.abs(d))}</span>`}
@@ -212,7 +216,7 @@ function half400(e,i){const p=e["p"+i],t=e["r"+i];if(!p||!t||p>=t)return"";retur
 function repCalc(e,i){const t=e["r"+i];if(!t)return"";const p=e["r"+(i-1)],hf=half400(e,i);
   return`${pace100(t,400)} /100${i>1&&p?" · "+stepSpan(p,t,true):""}${hf?`<br>${hf}`:""}`}
 const modeBar=()=>`<span class="seg" role="group" aria-label="Mode"><button data-tm="entry" aria-pressed="${T.mode!=="results"}">Saisie</button><button data-tm="results" aria-pressed="${T.mode==="results"}">Résultats</button></span>`;
-const groupBar=()=>`<span><label class="l">Groupe</label><span class="seg" role="group" aria-label="Groupe">${[["all","Tous"],["Elite","Elite"],["Espoir","Espoir"]].map(([k,l])=>`<button data-tg="${k}" aria-pressed="${T.group===k}">${l}</button>`).join("")}</span></span>`;
+const groupBar=()=>`<span><label class="l">Groupe</label><span class="seg" role="group" aria-label="Groupe">${[["all","Tous"],[ELITE,ELITE],[ESPOIR,ESPOIR]].map(([k,l])=>`<button data-tg="${k}" aria-pressed="${T.group===k}">${l}</button>`).join("")}</span></span>`;
 /* Indicateurs du 4 × 400 progressif : dernier 400 (capacité), accélération 1→4 (étagement), paliers (régularité). */
 const STEP_MIN=100;
 const mean4=e=>[1,2,3,4].every(i=>e?.["r"+i])?(e.r1+e.r2+e.r3+e.r4)/4:null;
@@ -296,7 +300,7 @@ function cmp25(rows){
   if(!h)return"";
   return`<h3 class="sh" style="margin-top:18px">Dernier test vs précédent, par nage</h3>`+h+`<div class="legend">Pour chaque nage : dernière séance où elle a été testée. Sous chaque temps, en petit : temps précédent du nageur sur la même nage, le même départ et le même bassin, sa date et l'écart (vert = plus rapide). Gain du départ = ${"plot − eau"} (dos : départ − poussée). Au chrono manuel, un écart de moins de 0.1–0.2 s n'est pas interprétable.</div>`}
 /* ---------- profil vitesse / endurance ----------
-   Vitesse de sprint : 25 m NL départ plot. Vitesse d'endurance : 600 NL complet (Elite) ou dernier 400 du 4 × 400 (Espoir).
+   Vitesse de sprint : 25 m NL départ plot. Vitesse d'endurance : 600 NL complet (Regio Élite) ou dernier 400 du 4 × 400 (Regio Espoir).
    Chaque test d'endurance est associé au 25 m du même nageur le plus proche dans le temps, à 6 semaines au plus. */
 const PAIR_DAYS=42;
 const RTYPES={...TTYPES,profil:"Profil vitesse / endurance"};
@@ -304,7 +308,7 @@ const vOf=(dist,cs)=>dist/(cs/100);
 function profilePairs(k,group){
   const days=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5;
   const spr=T.sessions.filter(s=>s.type==="s25"&&s.entries?.[k]?.FREE_plot);
-  const endType=group==="Elite"?"t600":"t400";
+  const endType=group===ELITE?"t600":"t400";
   const end=T.sessions.filter(s=>s.type===endType&&(endType==="t600"?s.entries?.[k]?.t:s.entries?.[k]?.r4)).sort((a,b)=>a.date.localeCompare(b.date));
   const out=[],orphans=[];
   for(const e of end){const near=spr.filter(x=>days(x.date,e.date)<=PAIR_DAYS).sort((a,b)=>days(a.date,e.date)-days(b.date,e.date))[0];
@@ -314,13 +318,13 @@ function profilePairs(k,group){
   return{pairs:out,orphans,endLabel:endType==="t600"?"600 NL":"dernier 400"};
 }
 function renderProfil(v,h){
-  const g=rosterList();const groups=T.group==="all"?["Elite","Espoir"]:[T.group];
+  const g=rosterList();const groups=T.group==="all"?[ELITE,ESPOIR]:[T.group];
   for(const grp of groups){const list=(g[grp]||[]).map(([k,a])=>({k,a,...profilePairs(k,grp)}));const withP=list.filter(x=>x.pairs.length);
-    const endL=grp==="Elite"?"600 NL complet":"dernier 400 du 4 × 400";
-    h+=`<section style="margin-top:18px"><h3 class="sh">${grp} Regio <span class="muted" style="font-weight:500;font-size:15px">· 25 m NL plot vs ${endL}</span></h3>`;
-    if(!withP.length){h+=`<div class="card empty-state"><b>Pas encore de profil</b>Il faut pour un même nageur un 25 m NL départ plot et un ${grp==="Elite"?"600 NL":"4 × 400"} à moins de 6 semaines d'écart.</div></section>`;continue}
+    const endL=grp===ELITE?"600 NL complet":"dernier 400 du 4 × 400";
+    h+=`<section style="margin-top:18px"><h3 class="sh">${grp} <span class="muted" style="font-weight:500;font-size:15px">· 25 m NL plot vs ${endL}</span></h3>`;
+    if(!withP.length){h+=`<div class="card empty-state"><b>Pas encore de profil</b>Il faut pour un même nageur un 25 m NL départ plot et un ${grp===ELITE?"600 NL":"4 × 400"} à moins de 6 semaines d'écart.</div></section>`;continue}
     h+=`<div class="card" style="padding:10px 6px 4px">${profilChart(withP)}</div>`;
-    h+=`<div class="card tblwrap" style="margin-top:12px"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">25 m plot</th><th class="r">${grp==="Elite"?"600 NL":"Dernier 400"}</th><th class="r">Indice</th><th>Évolution depuis le test précédent</th></tr></thead><tbody>${
+    h+=`<div class="card tblwrap" style="margin-top:12px"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">25 m plot</th><th class="r">${grp===ELITE?"600 NL":"Dernier 400"}</th><th class="r">Indice</th><th>Évolution depuis le test précédent</th></tr></thead><tbody>${
       withP.sort((x,y)=>y.pairs.at(-1).idx-x.pairs.at(-1).idx).map(x=>{const c=x.pairs.at(-1),p=x.pairs.at(-2);
         const pct=(n,o)=>{const d=100*(n-o)/o;return`<span class="dlt" style="color:${d>0?"var(--good)":d<0?"var(--lane)":"var(--muted)"}">${d>0?"+":d<0?"−":"±"}${Math.abs(d).toFixed(1)} %</span>`};
         return`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}</td>
@@ -453,7 +457,7 @@ function renderTests(){
   v.innerHTML=h+histBlock();bindTests();
 }
 function histBlock(){
-  const g=rosterList(),all=[...g.Elite,...g.Espoir,...g.Autres];if(!all.length)return"";
+  const g=rosterList(),all=[...g[ELITE],...g[ESPOIR],...g.Autres];if(!all.length)return"";
   if(!T.hist||!S.athletes[T.hist])T.hist=S.sel||all[0][0];
   const k=T.hist,mine=t=>T.sessions.filter(s=>s.type===t&&s.entries?.[k]&&Object.values(s.entries[k]).some(x=>x!=null)).sort((a,b)=>a.date.localeCompare(b.date));
   let h=`<section style="margin-top:24px"><div class="ctl"><h3 class="sh" style="margin:0">Historique des tests</h3><select id="tHist" aria-label="Nageur">${all.map(([kk,a])=>`<option value="${esc(kk)}"${kk===k?" selected":""}>${esc(a.first)} ${esc(a.last)}</option>`).join("")}</select></div>`;
@@ -526,7 +530,7 @@ $("viewTests").addEventListener("pointermove",e=>{const c=e.target.closest(".pro
   t.style.left=Math.min(e.clientX+12,innerWidth-t.offsetWidth-8)+"px";t.style.top=(e.clientY+12)+"px"});
 function render(){
   syncSeg();
-  if(!S.sel||!S.athletes[S.sel]){const g=rosterList();const first=[...g.Elite,...g.Espoir,...g.Autres].find(([k])=>S.swims.some(s=>s.athlete===k));S.sel=first?first[0]:null}
+  if(!S.sel||!S.athletes[S.sel]){const g=rosterList();const first=[...g[ELITE],...g[ESPOIR],...g.Autres].find(([k])=>S.swims.some(s=>s.athlete===k));S.sel=first?first[0]:null}
   renderSide();if(S.view==="suivi")SUIVI.render();else if(S.view==="ath")renderAth();else if(S.view==="comp"){if(!typingNote())renderComp()}else if(!document.activeElement?.classList?.contains("tin"))renderTests();
 }
 
