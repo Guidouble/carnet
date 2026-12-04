@@ -8,7 +8,9 @@
 const CFG_KEY="cs-cfg",DBN="carnet-store",PULL_MS=45000,OVERLAP=15000;
 const cfg=()=>{try{return JSON.parse(localStorage.getItem(CFG_KEY)||"null")}catch(e){return null}};
 const mem={},listeners={},status={state:"local",pending:0,lastSync:0,error:""};
-const statusFns=new Set();
+const statusFns=new Set(),profileFns=new Set();
+/* Collections propres à chaque entraîneur (le script les sépare) ; "tests" n'est envoyé qu'à l'admin. */
+const PRIVATE=["notes","follow"];
 let idb=null,flushing=false,pulling=false,flushTimer=null,retryMs=5000;
 
 function merge(a,b){const o=(a&&typeof a==="object"&&!Array.isArray(a))?{...a}:{};
@@ -44,6 +46,26 @@ async function localWrite(op,c,id,data){
     t.oncomplete=res;t.onerror=()=>rej(t.error)});
   emit(c);countPending();scheduleFlush(300);
 }
+/* Profil renvoyé par le script (a=ping) : { coach, role }. Un ancien script ne le donne pas : l'appareil reste admin (comportement v39). */
+const profile=()=>{const c=cfg()||{};return{coach:c.coach||"",role:c.role||"admin",known:!!c.role}};
+/* Changement d'entraîneur sur cet appareil : ses notes, favoris et tests locaux, et les écritures en attente sur ces collections,
+   appartiennent à l'entraîneur précédent. Ils sont retirés de l'appareil (ils restent dans le Sheet, chez lui) avant de relire les siens. */
+async function adoptProfile(j){
+  if(!j||!j.coach)return;const c=cfg();if(!c)return;
+  const prev=await metaGet("coach"),hasLocal=Object.keys(mem).some(k=>mem[k].size);
+  const old=prev!==undefined?prev:(hasLocal?"?":null);
+  const drop=old&&old!==j.coach&&!(old==="?"&&j.role==="admin")?[...PRIVATE,"tests"]:j.role!=="admin"?["tests"]:[];
+  if(drop.length){
+    await new Promise((res,rej)=>{const t=idb.transaction(["docs","outbox"],"readwrite");const d=t.objectStore("docs"),o=t.objectStore("outbox");
+      for(const col of drop)for(const id of(mem[col]||new Map()).keys())d.delete(col+"/"+id);
+      o.openCursor().onsuccess=e=>{const cur=e.target.result;if(!cur)return;if(drop.includes(cur.value.c))cur.delete();cur.continue()};
+      t.oncomplete=res;t.onerror=()=>rej(t.error)});
+    for(const col of drop)if(mem[col]&&mem[col].size){mem[col].clear();emit(col)}
+    await countPending()}
+  await metaSet("coach",j.coach);
+  const changed=c.coach!==j.coach||c.role!==j.role;
+  localStorage.setItem(CFG_KEY,JSON.stringify({...c,coach:j.coach,role:j.role||"admin"}));
+  if(changed)profileFns.forEach(f=>{try{f(profile())}catch(e){}})}
 async function countPending(){const n=await tx("outbox","readonly",s=>reqP(s.count()));setStatus({pending:n});return n}
 
 function scheduleFlush(ms){clearTimeout(flushTimer);flushTimer=setTimeout(flush,ms)}
@@ -87,7 +109,8 @@ async function pull(full){
       t.oncomplete=res;t.onerror=()=>rej(t.error)});
     await metaSet("since",j.now);
     touched.forEach(emit);
-    if(status.state!=="sync")setStatus({state:status.pending?"sync":"ok",error:"",lastSync:Date.now()});
+    if(status.state!=="sync")setStatus({state:status.pending?"sync":"ok",error:"",lastSync:Date.now(),pulled:true});
+    else setStatus({pulled:true});
   }catch(e){setStatus({state:"error",error:String(e.message||e)})}
   finally{pulling=false}
 }
@@ -98,7 +121,7 @@ const Store={
     for(const r of await getAll("docs")){(mem[r.c]||(mem[r.c]=new Map())).set(r.id,Object.freeze(r.data))}
     await countPending();
     setStatus({state:cfg()?"sync":"local"});
-    if(cfg()){flush().then(()=>pull())}
+    if(cfg()){api("GET",null,{a:"ping"}).then(adoptProfile,()=>{}).finally(()=>flush().then(()=>pull()))}
     setInterval(()=>{if(!document.hidden&&cfg())pull()},PULL_MS);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cfg()){flush();pull()}});
     addEventListener("online",()=>{flush();pull()});
@@ -116,10 +139,14 @@ const Store={
   async configure(url,k){
     const u=String(url||"").trim(),key=String(k||"").trim();
     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u))throw new Error("L'adresse doit commencer par https://script.google.com/");
+    const before=cfg();
     localStorage.setItem(CFG_KEY,JSON.stringify({url:u,k:key}));
-    try{await api("GET",null,{a:"ping"})}catch(e){localStorage.removeItem(CFG_KEY);throw new Error(e.message==="cle"?"Clé refusée par le script.":"Script injoignable ("+e.message+").")}
+    let j;try{j=await api("GET",null,{a:"ping"})}catch(e){if(before)localStorage.setItem(CFG_KEY,JSON.stringify(before));else localStorage.removeItem(CFG_KEY);throw new Error(e.message==="cle"?"Clé refusée par le script.":"Script injoignable ("+e.message+").")}
+    if(j&&j.coach)await adoptProfile(j);else if(before&&(before.coach||before.role)){profileFns.forEach(f=>{try{f(profile())}catch(e){}})}
     await metaSet("since",0);await flush();await pull(true);return true},
   disconnect(){localStorage.removeItem(CFG_KEY);setStatus({state:"local"})},
+  profile,
+  onProfile(f){profileFns.add(f);return()=>profileFns.delete(f)},
   onStatus(f){statusFns.add(f);f({...status});return()=>statusFns.delete(f)},
   status:()=>({...status}),
   syncNow(){flush().then(()=>pull())},

@@ -141,7 +141,8 @@ async function waPbLoad(st,list){
 const F={merge:ls.get("sv-merge",true),clubName:ls.get("sv-myclub","")||"lausanne-aquatique",col:new Set(ls.get("sv-col",[])),hideHeats:ls.get("sv-hideheats",false),wapb:ls.get("sv-wapb",{}),wapbPend:new Set(),meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
   open:new Set(),rank:new Set(),frank:new Set(),ath:null,favs:{},groups:null,groupsAt:0,found:ls.get("sv-found",{}),st:{},busy:false,q:"",manage:false};
 const db=()=>typeof S!=="undefined"&&S.db;
-function roster(){if(typeof S==="undefined")return{};const o={};for(const[k,a]of Object.entries(S.athletes||{}))if(a&&a.mine!==false)o[k]=a;return o}
+/* Mes nageurs (CU.myKeys, via myKeys() de carnet.js). */
+function roster(){if(typeof S==="undefined"||typeof myKeys!=="function")return{};const o={};for(const k of myKeys())if(S.athletes[k])o[k]=S.athletes[k];return o}
 const yobOf=a=>String(a.birthdate||a.birthyear||a.yearofbirth||a.yob||"").slice(0,4);
 const nameOf=a=>a.fullname||[a.firstname,a.lastname].filter(Boolean).join(" ")||a.nametext||"";
 function favId(a){return a.swrid?String(a.swrid):"n:"+sl(a.lastname)+"-"+sl(a.firstname)+"|"+yobOf(a)}

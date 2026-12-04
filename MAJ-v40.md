@@ -1,0 +1,57 @@
+# Carnet v40 — plusieurs entraîneurs
+
+Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin (G.) garde tout ; une entraîneuse (Cylia, rôle `coach`) a la même appli sans Tests ni import Lenex, avec ses nageurs, ses notes et ses favoris.
+
+## Fonctionnement
+
+**Script (`backend/Code.gs`, clés factices dans le dépôt)**
+- `COACHES` remplace `KEY` : `{ '<clé>': { id, role } }`. Ping, pull, post et relais World Aquatics acceptent toutes les clés de la liste. `a=ping` renvoie aussi `{ coach, role }`.
+- `notes` et `follow` sont privés : à l'écriture, l'id devient `<id entraîneur>__<id>`. Au pull, chacun ne reçoit que les siens, préfixe retiré. L'appli ne voit jamais d'id préfixé. Une ligne pas encore migrée (sans préfixe) n'est envoyée qu'à l'admin.
+- Rôle `coach` : les documents `tests` ne lui sont jamais envoyés. Ses écritures `tests` sont **ignorées sans erreur** (`refused` dans la réponse) : avec une erreur, l'appli garderait tout le lot en file et renverrait indéfiniment ses autres écritures.
+- `migrerV40()` (lance `migrate_()`, à exécuter depuis l'éditeur ; une fonction dont le nom finit par `_` n'apparaît pas dans la liste de l'éditeur) :
+  - renomme `notes/*` et `follow/*` en `gj__…`, avec `maj` à maintenant. Si la ligne `gj__…` existe déjà (écrite entre le déploiement du script et la migration), la plus récente est gardée et l'autre retirée ;
+  - crée `follow/gj__mine` s'il manque : `groupes` = Regio Élite + Regio Espoir ; `plus` = nageurs `mine` ≠ false hors de ces groupes ; `moins` = nageurs de ces groupes marqués `mine:false`. Résultat : exactement la liste v39 ;
+  - relancée, elle ne change rien. Elle renvoie un résumé (`renamed`, `merged`, `mine`), visible dans le journal d'exécution.
+
+**Mes nageurs**
+- Document privé `follow/mine` : `{ groupes, plus, moins }`. Une seule règle, `CU.myKeys` (common.js) : groupe (`grpOf`) dans `groupes`, plus `plus`, moins `moins`. `rosterList` (carnet.js), `rosterKeys` (app.js) et `roster` (suivi.js) passent tous par `myKeys()`. Le champ `athletes.mine` n'est plus lu ni écrit (l'import Lenex ne l'écrit plus).
+- Sans `follow/mine` : sur l'appareil admin, comportement v39 (`mine !== false`) ; chez un entraîneur, aucun nageur, et le choix des groupes s'ouvre dès la première synchronisation terminée.
+- Onglet Nageur : un intertitre par groupe choisi (ordre de `groupes`), puis « Autres ». Bouton **Mes nageurs** dans la barre des filtres : cases des groupes présents dans `athletes` avec leur effectif, recherche par nom pour ajouter ou retirer. Chaque changement s'enregistre aussitôt.
+- Compétition et Suivi : uniquement mes nageurs (recherche automatique des compétitions, enregistrement et archivage du direct, relais, Mon club, couleur, fiche du carnet).
+
+**Feuilles de route communes (`meets`)**
+- À l'affichage, chacun ne voit que ses nageurs. Un nageur absent du carnet (Lenex du club) reste affiché comme en v39 ; celui d'un autre entraîneur non. Un relais est affiché si l'un des relayeurs est à moi, ou si aucun n'est à un autre entraîneur.
+- Mise à jour automatique depuis le direct : les engagements des nageurs de l'autre entraîneur, avec leurs épreuves et réunions, sont **gardés**. En v39, chaque appareil réécrivait la feuille avec ses seuls nageurs : les deux appareils se seraient effacés l'un l'autre.
+- Bouton « Retirer la feuille de route » supprimé pour tout le monde (la feuille est commune ; elle quitte l'onglet seule le mercredi qui suit la compétition).
+- **Changements visibles pour l'admin** : plus de bouton « Retirer la feuille de route » ; une feuille importée d'un Lenex du club n'affiche plus les nageurs Futura et Kids 10 (ils ont maintenant une fiche et sont à Cylia).
+
+**Profil**
+- Au démarrage en ligne, l'appli fait un `ping` et garde `{ coach, role }` (`cs-cfg`). Sans réponse ou avec l'ancien script, l'appareil reste admin.
+- Entraîneur : onglet Tests et import Lenex masqués ; un état enregistré qui pointe sur Tests ouvre Nageur. En-tête : « Lausanne Aquatique · » suivi des groupes choisis (pour l'admin, le texte est le même qu'avant).
+- Changement d'entraîneur sur un même appareil : les notes, favoris et tests locaux de l'entraîneur précédent, et ses écritures en attente sur ces collections, sont retirés de l'appareil (ils restent dans le Sheet) ; sur un appareil v39, le premier ping avec la clé admin ne retire rien.
+
+**Meilleurs temps importés** : fiche nageur et MPP de la feuille de route affichent « Team Manager » et le nom de la compétition pour un `pb` dont `source === "engagements"` ; « swimrankings » sinon.
+
+## Données
+
+- Aucune donnée réécrite dans `athletes`, `swims`, `pb`, `meets`, `meetx`, `tests`.
+- `notes/*`, `follow/*` → `gj__*` (migration). Nouveau : `follow/gj__mine`, puis `follow/cylia__mine` au premier choix de Cylia.
+- `athletes.mine` reste dans les fiches mais n'est plus utilisé.
+
+## Tests
+
+`node --test tests/*.test.js` : 62 tests, tous verts.
+- `tests/backend.test.js` : le vrai `backend/Code.gs` exécuté dans Node avec une feuille simulée (`tests/fake-gas.js`) : clés, ping, séparation des notes et des favoris, `tests` refusés sans bloquer le lot, migration (deux fois, doublon préfixé), appli v39 avant et après migration.
+- `tests/mes-nageurs.test.js` : `myKeys` (groupes, plus, moins, Elite / Espoir, `follow/mine` absent), `rosterList` dans les deux profils, feuille de route commune, source Team Manager, plus aucun test sur `mine`.
+- `tests/v40.e2e.test.js` (Chromium + faux Apps Script, 74 nageurs, 71 meilleurs temps) :
+  - appli v39 (commit a275a07) contre le nouveau script, avant puis après `migrate_()` lancée deux fois : écran identique ;
+  - appareil admin avec données v39 et une écriture en attente, passé en v40 : aucune note, aucun favori, aucun nageur ni test perdu ; écriture en attente bien envoyée ; Nageur, Tests, Suivi et trois fiches identiques à v39, 28 nageurs ; Compétition identique sauf les deux nageurs Futura et le bouton « Retirer la feuille de route » retirés ;
+  - Cylia : choix des groupes au premier démarrage, ni Tests ni import, 46 nageurs en deux groupes, ni mes notes ni mes favoris, sa note n'arrive pas chez moi, Tests inaccessible via `ct-view`,  écriture `tests` ignorée et file vidée ;
+  - compétition créée depuis le direct sur les deux appareils : aucun engagé ne disparaît.
+- `SHOTS=<dossier>` enregistre des captures aux étapes clés.
+
+## Non vérifié
+
+- Le vrai Apps Script : testé contre une copie exécutée dans Node (même code, `SpreadsheetApp` simulé). Les quotas, le temps d'exécution de `migrate_()` sur le vrai Sheet et le comportement exact de `deleteRow` ne sont pas vérifiés.
+- Le vrai direct swimrankings et World Aquatics : simulés ou coupés pendant les tests.
+- Le téléphone : testé en 1280 px seulement. Le bouton « Mes nageurs » est dans la barre des filtres, visible sur mobile, mais je ne l'ai pas regardé à cette taille.
