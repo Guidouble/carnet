@@ -512,7 +512,10 @@ function bindPanel(){
 async function hashConfig(){
   const m=location.hash.match(/cfg=([^&]+)/);if(!m)return;
   history.replaceState(null,"",location.href.split("#")[0]);
-  try{const c=JSON.parse(decodeURIComponent(escape(atob(m[1]))));await Store.configure(c.url,c.k);const p=document.getElementById("syncPanel");if(p)p.hidden=true;alert("Appareil connecté au Google Sheet. Tes données arrivent.")}catch(e){alert("Connexion impossible : "+e.message)}}
+  try{const c=JSON.parse(decodeURIComponent(escape(atob(m[1])))),cur=Store.config();
+    /* Appareil déjà connecté avec une autre clé (lien d'un autre entraîneur ouvert par erreur) : on demande avant de changer de compte. */
+    if(cur&&cur.k&&cur.k!==c.k&&!confirm(`Cet appareil est déjà connecté${cur.coach?` (compte « ${cur.coach} »)`:""}.\nCe lien le connecte avec une autre clé : tes notes, favoris et réglages seront ceux de l'autre compte.\n\nRemplacer la connexion ?`))return;
+    await Store.configure(c.url,c.k);const p=document.getElementById("syncPanel");if(p)p.hidden=true;alert("Appareil connecté au Google Sheet. Tes données arrivent.")}catch(e){alert("Connexion impossible : "+e.message)}}
 function mountSync(){
   const hd=document.querySelector("header.top > div");if(!hd)return;
   const b=document.createElement("button");b.className="btn ghost";b.id="syncBtn";b.style.cssText="display:inline-flex;gap:6px;align-items:center";b.title="Synchronisation";
