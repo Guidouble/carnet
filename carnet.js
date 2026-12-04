@@ -6,7 +6,7 @@ const STROKE_LONG={FREE:"Nage libre",BACK:"Dos",BREAST:"Brasse",FLY:"Papillon",M
 /* Temps de base AQUA en vigueur : SCM 2026 (01.09.2026–31.08.2027), LCM 2026 (01.01–31.12.2026), en centièmes. */
 const BASE={"LCM|M|50|FREE":2091,"LCM|M|100|FREE":4640,"LCM|M|200|FREE":10200,"LCM|M|400|FREE":21996,"LCM|M|800|FREE":45212,"LCM|M|1500|FREE":87067,"LCM|M|50|BACK":2355,"LCM|M|100|BACK":5160,"LCM|M|200|BACK":11192,"LCM|M|50|BREAST":2595,"LCM|M|100|BREAST":5688,"LCM|M|200|BREAST":12548,"LCM|M|50|FLY":2227,"LCM|M|100|FLY":4945,"LCM|M|200|FLY":11034,"LCM|M|200|MEDLEY":11269,"LCM|M|400|MEDLEY":24250,"LCM|F|50|FREE":2361,"LCM|F|100|FREE":5171,"LCM|F|200|FREE":11223,"LCM|F|400|FREE":23418,"LCM|F|800|FREE":48412,"LCM|F|1500|FREE":92048,"LCM|F|50|BACK":2686,"LCM|F|100|BACK":5713,"LCM|F|200|BACK":12314,"LCM|F|50|BREAST":2916,"LCM|F|100|BREAST":6413,"LCM|F|200|BREAST":13755,"LCM|F|50|FLY":2443,"LCM|F|100|FLY":5460,"LCM|F|200|FLY":12181,"LCM|F|200|MEDLEY":12570,"LCM|F|400|MEDLEY":26365,"SCM|M|50|FREE":1990,"SCM|F|50|FREE":2283,"SCM|M|100|FREE":4484,"SCM|F|100|FREE":4993,"SCM|M|200|FREE":9861,"SCM|F|200|FREE":10936,"SCM|M|400|FREE":21225,"SCM|F|400|FREE":23025,"SCM|M|800|FREE":44046,"SCM|F|800|FREE":47400,"SCM|M|1500|FREE":84688,"SCM|F|1500|FREE":90824,"SCM|M|50|BACK":2211,"SCM|F|50|BACK":2523,"SCM|M|100|BACK":4816,"SCM|F|100|BACK":5402,"SCM|M|200|BACK":10512,"SCM|F|200|BACK":11733,"SCM|M|50|BREAST":2495,"SCM|F|50|BREAST":2837,"SCM|M|100|BREAST":5528,"SCM|F|100|BREAST":6236,"SCM|M|200|BREAST":11952,"SCM|F|200|BREAST":13250,"SCM|M|50|FLY":2132,"SCM|F|50|FLY":2372,"SCM|M|100|FLY":4768,"SCM|F|100|FLY":5271,"SCM|M|200|FLY":10685,"SCM|F|200|FLY":11932,"SCM|M|100|MEDLEY":4928,"SCM|F|100|MEDLEY":5511,"SCM|M|200|MEDLEY":10888,"SCM|F|200|MEDLEY":12163,"SCM|M|400|MEDLEY":23481,"SCM|F|400|MEDLEY":25548};
 function aquaPts(g,c,d,s,t){const b=BASE[`${c}|${g}|${d}|${s}`];return b&&t?Math.floor(1000*Math.pow(b/t,3)):0}
-const S={athletes:{},swims:[],pb:{},sel:null,course:"SCM",period:"season",sort:"event",view:"comp",open:null,db:null};
+const S={athletes:{},swims:[],pb:{},mine:null,sel:null,course:"SCM",period:"season",sort:"event",view:"comp",open:null,db:null};
 try{const v=JSON.parse(localStorage.getItem("ct-ui")||"{}");Object.assign(S,{course:v.course||S.course,period:v.period||S.period,sort:v.sort||S.sort,sel:v.sel||null})}catch(e){}
 function saveUi(){try{localStorage.setItem("ct-ui",JSON.stringify({course:S.course,period:S.period,sort:S.sort,sel:S.sel}))}catch(e){}}
 
@@ -55,23 +55,30 @@ function splitBests(races,b,g){
   return b}
 /* Collection "pb" : meilleurs temps relevés une fois sur swimrankings, { athlete, swrid, fetched, rows:[{d,s,c,t,date,city,meet}] }.
    Ils complètent les courses du carnet sans en faire partie : ils ne comptent que s'ils sont strictement meilleurs ou si l'épreuve manque. */
+/* Source d'un meilleur temps "pb" : relevé sur swimrankings, ou importé de l'appli d'engagements (historique Team Manager). */
+const pbSrc=a=>S.pb[a]&&S.pb[a].source==="engagements"?"Team Manager":"swimrankings";
 function pbBests(b,a,keep){const g=(S.athletes[a]||{}).gender;
   for(const x of(S.pb[a]&&S.pb[a].rows)||[]){if(!keep(x))continue;const k=x.d+"-"+x.s;
-    if(!b[k]||x.t<b[k].t)b[k]={...x,r:"",st:"",sp:[],p:aquaPts(g,x.c,x.d,x.s,x.t)||0,fromPb:true,meet:{key:"pb:"+x.date,name:x.meet||"swimrankings",city:x.city||"",course:x.c,date:x.date}}}
+    if(!b[k]||x.t<b[k].t)b[k]={...x,r:"",st:"",sp:[],p:aquaPts(g,x.c,x.d,x.s,x.t)||0,fromPb:true,pbSrc:pbSrc(a),meet:{key:"pb:"+x.date,name:x.meet||pbSrc(a),city:x.city||"",course:x.c,date:x.date}}}
   return b}
 function maxPts(races){let b=null;for(const r of races)if(valid(r)&&(!b||r.p>b.p))b=r;return b}
 function age(birth,date){if(!birth)return null;return +date.slice(0,4)-+birth.slice(0,4)}
 
 /* ---------- rendu : liste ---------- */
-/* Groupes du club (noms de Team Manager / appli d'engagements). Les anciennes valeurs « Elite » / « Espoir » du carnet sont lues comme Regio Élite / Regio Espoir. */
-const ELITE="Regio Élite",ESPOIR="Regio Espoir",GRP_OLD={Elite:ELITE,Espoir:ESPOIR};
-const grpOf=a=>GRP_OLD[a&&a.group]||(a&&a.group)||"Autres";
+/* Groupes du club et « mes nageurs » : common.js (CU.grpOf, CU.myKeys). */
+const{ELITE,ESPOIR,grpOf}=CU;
+/* Profil de l'entraîneur connecté (Store.profile) : l'admin a tout ; un entraîneur n'a ni Tests ni import Lenex. */
+function isAdmin(){return typeof Store==="undefined"||!Store.profile||Store.profile().role==="admin"}
+/* Mes nageurs (clés). Sans follow/mine : comportement v39 sur l'appareil admin, aucun nageur chez un entraîneur (il choisit ses groupes). */
+function myKeys(){return CU.myKeys(S.athletes,S.mine,isAdmin())}
+/* Mes nageurs par groupe : { <groupe choisi>:[[clé, fiche]…], …, Autres:[…] }, dans l'ordre des groupes choisis. */
 function rosterList(){
-  const groups={[ELITE]:[],[ESPOIR]:[],Autres:[]};
-  for(const[k,a]of Object.entries(S.athletes)){if(a.mine===false)continue;(groups[grpOf(a)]||groups.Autres).push([k,a])}
+  const groups={};for(const g of CU.myGroups(S.mine))groups[g]=[];
+  for(const k of myKeys()){const a=S.athletes[k];(groups[grpOf(a)]||groups.Autres).push([k,a])}
   for(const g in groups)groups[g].sort((x,y)=>x[1].last.localeCompare(y[1].last,"fr"));
   return groups;
 }
+const rosterFlat=()=>Object.values(rosterList()).flat();
 function renderSide(){
   const groups=rosterList();let html="",opts="";
   for(const[g,list]of Object.entries(groups)){if(!list.length)continue;
@@ -105,7 +112,7 @@ function renderAth(){
   const maxP=Math.max(...keys.map(k=>b[k].p),1);
   html+=`<section><h3 class="sh">Meilleurs temps</h3><div class="card tblwrap"><table><thead><tr><th>Épreuve</th><th class="r">Temps</th><th>Points</th><th>Date</th><th class="hide-sm">Compétition</th><th class="hide-sm">Lieu</th><th></th></tr></thead><tbody>`;
   for(const k of keys){const r=b[k],open=S.open===k;
-    html+=`<tr class="row${open?" open":""}" data-ev="${k}" tabindex="0" aria-expanded="${open}"><td class="ev">${evName(r.d,r.s)}${r.fromSplit?`<div class="muted" style="font-size:12px;font-weight:400">passage du ${r.fromSplit}</div>`:r.fromPb?`<div class="muted" style="font-size:12px;font-weight:400">swimrankings</div>`:""}</td><td class="r time">${fmt(r.t)}</td>
+    html+=`<tr class="row${open?" open":""}" data-ev="${k}" tabindex="0" aria-expanded="${open}"><td class="ev">${evName(r.d,r.s)}${r.fromSplit?`<div class="muted" style="font-size:12px;font-weight:400">passage du ${r.fromSplit}</div>`:r.fromPb?`<div class="muted" style="font-size:12px;font-weight:400">${esc(r.pbSrc||"swimrankings")}</div>`:""}</td><td class="r time">${fmt(r.t)}</td>
       <td><span class="ptsbar"><span class="num">${r.p||"—"}</span><i style="width:${Math.round(60*r.p/maxP)}px"></i></span></td>
       <td>${fmtDate(r.date)}</td><td class="hide-sm">${esc(r.meet.name)}</td><td class="hide-sm muted">${esc(r.meet.city)}</td><td class="chev">›</td></tr>`;
     if(open)html+=`<tr class="detail"><td colspan="7">${detail(r,[...races.filter(x=>evKey(x)===k),...(r.fromSplit||r.fromPb?[r]:[])])}</td></tr>`}
@@ -125,7 +132,7 @@ function detail(r,hist){
       `</tbody></table><div class="legend">Barre plus longue = segment plus lent (ramené au 50 m). Orange : plus de 3 % au-dessus de l'allure médiane.</div>`;
   }else sp=`<p class="muted">Pas de temps de passage dans le Lenex pour cette course.</p>`;
   const h=[...hist].sort((a,b)=>a.date.localeCompare(b.date));
-  const rows=h.slice().sort((a,b)=>(valid(a)?a.t:1e9)-(valid(b)?b.t:1e9)).map(x=>{const n=x.fromSplit||x.fromPb?null:noteFor(S.sel,x);return`<tr${n?' class="hasnote"':""}><td>${fmtDate(x.date)}</td><td class="r">${x.st?`<span class="pill dq">${esc(x.st)}</span>`:fmt(x.t)}</td><td class="r">${x.p||""}</td><td class="muted">${esc(x.meet.city)}${x.r&&x.r!=="TIM"?" · "+esc(roundName(x.r)):""}${x.fromSplit?` · passage du ${x.fromSplit}`:x.fromPb?" · swimrankings":""}${x.relay?" · 1er relais":""}${LIVE.spLine({...x})}</td></tr>${n?`<tr class="nrow"><td></td><td colspan="3">${noteLine(n)}</td></tr>`:""}`}).join("");
+  const rows=h.slice().sort((a,b)=>(valid(a)?a.t:1e9)-(valid(b)?b.t:1e9)).map(x=>{const n=x.fromSplit||x.fromPb?null:noteFor(S.sel,x);return`<tr${n?' class="hasnote"':""}><td>${fmtDate(x.date)}</td><td class="r">${x.st?`<span class="pill dq">${esc(x.st)}</span>`:fmt(x.t)}</td><td class="r">${x.p||""}</td><td class="muted">${esc(x.meet.city)}${x.r&&x.r!=="TIM"?" · "+esc(roundName(x.r)):""}${x.fromSplit?` · passage du ${x.fromSplit}`:x.fromPb?(x.pbSrc==="Team Manager"?`${x.meet.city?"":esc(x.meet.name)} · Team Manager`:" · swimrankings"):""}${x.relay?" · 1er relais":""}${LIVE.spLine({...x})}</td></tr>${n?`<tr class="nrow"><td></td><td colspan="3">${noteLine(n)}</td></tr>`:""}`}).join("");
   return `<div class="dgrid"><div><h4>Temps de passage · ${fmt(r.t)} (${fmtDate(r.date)})</h4>${sp}</div>
     <div><h4>Toutes les courses (${h.length})</h4>${chart(h.filter(valid))}<table class="splits"><tbody>${rows}</tbody></table></div></div>`;
 }
@@ -457,7 +464,7 @@ function renderTests(){
   v.innerHTML=h+histBlock();bindTests();
 }
 function histBlock(){
-  const g=rosterList(),all=[...g[ELITE],...g[ESPOIR],...g.Autres];if(!all.length)return"";
+  const all=rosterFlat();if(!all.length)return"";
   if(!T.hist||!S.athletes[T.hist])T.hist=S.sel||all[0][0];
   const k=T.hist,mine=t=>T.sessions.filter(s=>s.type===t&&s.entries?.[k]&&Object.values(s.entries[k]).some(x=>x!=null)).sort((a,b)=>a.date.localeCompare(b.date));
   let h=`<section style="margin-top:24px"><div class="ctl"><h3 class="sh" style="margin:0">Historique des tests</h3><select id="tHist" aria-label="Nageur">${all.map(([kk,a])=>`<option value="${esc(kk)}"${kk===k?" selected":""}>${esc(a.first)} ${esc(a.last)}</option>`).join("")}</select></div>`;
@@ -515,9 +522,9 @@ function syncSeg(){
   document.querySelectorAll("[data-period]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.period===S.period));
   document.querySelectorAll("[data-sort]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sort===S.sort));
 }
-$("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+$("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="mineBtn")return openMine();
   if(b.dataset.course)S.course=b.dataset.course;if(b.dataset.period)S.period=b.dataset.period;if(b.dataset.sort)S.sort=b.dataset.sort;S.open=null;saveUi();render()});
-function setView(v){S.view=v;try{sessionStorage.setItem("ct-view",v)}catch(e){}
+function setView(v){if(v==="tests"&&!isAdmin())v="ath";S.view=v;try{sessionStorage.setItem("ct-view",v)}catch(e){}
   for(const[id,n]of[["tabAth","ath"],["tabTests","tests"],["tabComp","comp"],["tabSuivi","suivi"]])$(id).setAttribute("aria-pressed",v===n);
   $("viewAth").hidden=v!=="ath";$("viewTests").hidden=v!=="tests";$("viewComp").hidden=v!=="comp";$("viewSuivi").hidden=v!=="suivi";
   $("filters").hidden=v==="tests"||v==="comp"||v==="suivi";$("sortWrap").hidden=v!=="ath";render()}
@@ -530,7 +537,7 @@ $("viewTests").addEventListener("pointermove",e=>{const c=e.target.closest(".pro
   t.style.left=Math.min(e.clientX+12,innerWidth-t.offsetWidth-8)+"px";t.style.top=(e.clientY+12)+"px"});
 function render(){
   syncSeg();
-  if(!S.sel||!S.athletes[S.sel]){const g=rosterList();const first=[...g[ELITE],...g[ESPOIR],...g.Autres].find(([k])=>S.swims.some(s=>s.athlete===k));S.sel=first?first[0]:null}
+  if(!S.sel||!S.athletes[S.sel]){const first=rosterFlat().find(([k])=>S.swims.some(s=>s.athlete===k));S.sel=first?first[0]:null}
   renderSide();if(S.view==="suivi")SUIVI.render();else if(S.view==="ath")renderAth();else if(S.view==="comp"){if(!typingNote())renderComp()}else if(!document.activeElement?.classList?.contains("tin"))renderTests();
 }
 
@@ -582,7 +589,7 @@ async function doImport(){
   let n=0;
   try{
     for(const a of p.athletes){if(!a.res.length)continue;const known=S.athletes[a.key];if(!known&&!add.has(a.key))continue;
-      const body={...(known||{group:"Autres",mine:true}),first:a.first,last:a.last,birth:a.birth,gender:a.gender};if(a.swrid)body.swrid=a.swrid;
+      const body={...(known||{group:"Autres"}),first:a.first,last:a.last,birth:a.birth,gender:a.gender};if(a.swrid)body.swrid=a.swrid;
       await S.db.collection("athletes").doc(a.key).set(body);
       await S.db.collection("swims").doc(a.key+"__"+p.info.key).set({athlete:a.key,meet:p.info,results:a.res});n++;
       $("impMsg").textContent=`${n} nageur(s) importé(s)…`}
@@ -628,6 +635,10 @@ function writeX(k,mut){const cur=X(k),nx={dns:{...cur.dns},fin:{...cur.fin},t:{.
   xQ[k]=(xQ[k]||Promise.resolve()).then(()=>S.db.collection("meetx").doc(k).set(nx)).then(()=>setCStatus("Enregistré"),err=>setCStatus("Non enregistré ("+(err.code||"erreur")+"). Réessaie.",true))}
 const nidRel=(a,e)=>`${a}__${e.date}__R${e.n||e.id}`;
 
+/* Feuille de route commune aux entraîneurs : chacun n'y voit que ses nageurs. Un nageur absent du carnet (Lenex du club) reste affiché comme avant ;
+   celui d'un autre entraîneur non. Relais : affiché si l'un des relayeurs est à moi, ou si aucun n'est à un autre entraîneur. */
+function entryMine(x,keys){keys=keys||myKeys();const ok=a=>!a||!S.athletes[a]||keys.has(a);
+  return x.relay?(x.legs||[]).some(l=>l.a&&keys.has(l.a))||(x.legs||[]).every(l=>ok(l.a)):ok(x.a)}
 function parseEntries(doc){
   const meet=doc.querySelector("MEET");if(!meet)throw new Error("Aucune compétition dans ce fichier.");
   const mc=meet.getAttribute("course")||"SCM";const sessions=[],events={},heats={};
@@ -682,7 +693,7 @@ function resultOf(a,e){const f=e.r==="FIN";return racesOf(a).find(r=>r.date===e.
 function splitsTable(r){
   const pts=[...(r.sp||[]).filter(x=>x[0]<r.d),[r.d,r.t]];let pt=0;
   return`<table class="splits"><tbody>${pts.map(([d,t])=>{const seg=t-pt;pt=t;return`<tr><td class="muted">${d} m</td><td class="r">${fmt(t)}</td><td class="r muted">${fmt(seg)}</td></tr>`}).join("")}</tbody></table>`}
-function mppCell(lbl,r){return`<div><dt>${lbl}</dt><dd>${r?fmt(r.t):"—"}${r?`<small>${fmtDate(r.date)}${r.fromSplit?` · passage du ${r.fromSplit}`:r.fromPb?" · swimrankings":""}</small>`:""}</dd></div>`}
+function mppCell(lbl,r){return`<div><dt>${lbl}</dt><dd>${r?fmt(r.t):"—"}${r?`<small>${fmtDate(r.date)}${r.fromSplit?` · passage du ${r.fromSplit}`:r.fromPb?(r.pbSrc==="Team Manager"?` · ${esc(r.meet.name)} · Team Manager`:" · swimrankings"):""}</small>`:""}</dd></div>`}
 /* Passages vidéo 15 / 35 / 65 / 85 m (50 et 100 m, tout bassin) : temps cumulés depuis le signal, en centièmes,
    enregistrés dans la note de la course (champ sv). Découpage : Départ (0–15), Virage (segment qui contient un mur),
    Nage (segment sans mur), Finish (dernier segment). Le temps officiel au mur, s'il existe, coupe le virage en entrée / sortie. */
@@ -758,7 +769,7 @@ function renderComp(){
   const sel=ms.length?`<span><label class="l" for="cMeet">Compétition</label><select id="cMeet" class="tsel">${act.length?"":`<option value=""${m?"":" selected"}>Aucune en cours</option>`}${act.map(x=>`<option value="${esc(x.id)}"${m&&m.id===x.id?" selected":""}>${esc(x.info.name)} · ${fmtDate(x.info.start)}</option>`).join("")}</select></span>`:"";
   if(!m){v.innerHTML=`${sel?`<div class="ctl">${sel}</div>`:""}<div class="card empty-state"><b>Aucune compétition en cours</b>Les prochaines compétitions de tes nageurs apparaissent ici toutes seules.${LIVE.pickerHtml()}</div>`;return}
   const evs={};for(const e of m.events)evs[e.id]=e;
-  const ents=m.entries.filter(x=>evs[x.ev]),ind=ents.filter(x=>!x.relay),rel=ents.filter(x=>x.relay);
+  const keys=myKeys(),ents=m.entries.filter(x=>evs[x.ev]&&entryMine(x,keys)),ind=ents.filter(x=>!x.relay),rel=ents.filter(x=>x.relay);
   const people={};for(const x of ind)people[x.a]=x;for(const r of rel)for(const l of r.legs)if(l.a&&!people[l.a])people[l.a]=l;
   const plist=Object.entries(people).sort((x,y)=>(x[1].last||"").localeCompare(y[1].last||"","fr"));
   const days=[...new Set(m.sessions.map(s=>s.date))];
@@ -871,12 +882,64 @@ function refreshNoteBoxes(){document.querySelectorAll("#viewComp .nbox").forEach
   const blk=box.querySelector(".svb");if(blk&&!blk.contains(document.activeElement)){const sv=n.sv||{};blk.querySelectorAll(".svin").forEach(i=>{i.value=sv[i.dataset.m]?fmt(sv[i.dataset.m]):"";i.classList.remove("bad")});
     blk.querySelector(".svres").innerHTML=svRes(id,JSON.parse(box.dataset.meta),JSON.parse(blk.dataset.ctx))}})}
 
+/* ---------- mes nageurs : choix des groupes ----------
+   Document privé follow/mine { groupes, plus, moins } : chaque entraîneur a le sien (le script le sépare). Chaque changement s'enregistre aussitôt. */
+const M={q:""};
+function mineDoc(){const keys=myKeys();
+  /* Premier choix sans document : on part de la liste affichée, pour qu'aucun nageur ne disparaisse. */
+  return S.mine?{groupes:[...(S.mine.groupes||[])],plus:[...(S.mine.plus||[])],moins:[...(S.mine.moins||[])]}
+    :{groupes:isAdmin()?[ELITE,ESPOIR].filter(g=>[...keys].some(k=>grpOf(S.athletes[k])===g)):[],plus:isAdmin()?[...keys].filter(k=>![ELITE,ESPOIR].includes(grpOf(S.athletes[k]))):[],moins:isAdmin()?Object.keys(S.athletes).filter(k=>!keys.has(k)&&[ELITE,ESPOIR].includes(grpOf(S.athletes[k]))):[]}}
+function saveMine(d){d.plus=[...new Set(d.plus)].filter(k=>S.athletes[k]);d.moins=[...new Set(d.moins)].filter(k=>S.athletes[k]);
+  S.mine=d;if(S.db)S.db.collection("follow").doc("mine").set(d).catch(()=>{});applyProfile();render();renderMine()}
+function renderMine(){const p=$("minePanel");if(p.hidden)return;
+  const d=mineDoc(),keys=myKeys(),cnt={};for(const a of Object.values(S.athletes))cnt[grpOf(a)]=(cnt[grpOf(a)]||0)+1;
+  const names=Object.keys(cnt).sort((x,y)=>{const o=g=>g===ELITE?0:g===ESPOIR?1:g==="Autres"?3:2;return o(x)-o(y)||x.localeCompare(y,"fr")});
+  const q=slug(M.q),hits=q.length<2?[]:Object.entries(S.athletes).filter(([k,a])=>slug(a.first+" "+a.last).includes(q)||slug(a.last+" "+a.first).includes(q)).sort((x,y)=>x[1].last.localeCompare(y[1].last,"fr")).slice(0,30);
+  const first=!S.mine;
+  const html=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Mes nageurs</h3><button class="btn ghost" id="mineClose">${first&&!d.groupes.length?"Plus tard":"Fermer"}</button></div>
+    <p class="muted" style="margin:0 0 6px;font-size:14px">${first?"Choisis tes groupes. ":""}Tes nageurs sont ceux des groupes cochés, plus les ajouts ci-dessous. Compétition, Suivi et la liste de l'onglet Nageur n'affichent qu'eux. ${keys.size} nageur${keys.size>1?"s":""} actuellement.</p>
+    <div class="mgrp">${names.map(g=>`<label><input type="checkbox" data-mg="${esc(g)}"${d.groupes.includes(g)?" checked":""}> ${esc(g)} <span class="muted">(${cnt[g]})</span></label>`).join("")}</div>
+    <label class="l" for="mineQ" style="display:block;margin-top:10px">Ajouter ou retirer un nageur</label>
+    <input class="tsel" id="mineQ" placeholder="Nom ou prénom" autocomplete="off" value="${esc(M.q)}" style="width:100%;max-width:360px;margin-top:4px">
+    <div class="mres">${hits.map(([k,a])=>{const on=keys.has(k);return`<div class="svrow"><span>${esc(a.first)} ${esc(a.last)} <span class="muted">· ${esc(grpOf(a))}</span></span><button class="btn ghost" data-mk="${esc(k)}" data-on="${on?1:0}">${on?"Retirer":"Ajouter"}</button></div>`}).join("")||(q.length>=2?`<p class="muted">Aucun nageur trouvé.</p>`:"")}</div>
+    ${d.plus.length||d.moins.length?`<p class="muted" style="font-size:13px;margin:8px 0 0">${d.plus.length?`Ajoutés : ${d.plus.map(k=>esc(S.athletes[k]?S.athletes[k].first+" "+S.athletes[k].last:k)).join(", ")}. `:""}${d.moins.length?`Retirés : ${d.moins.map(k=>esc(S.athletes[k]?S.athletes[k].first+" "+S.athletes[k].last:k)).join(", ")}.`:""}</p>`:""}`;
+  CU.paint(p,html)}
+function openMine(){const p=$("minePanel");p.hidden=false;CU.unpaint(p);renderMine();p.scrollIntoView({block:"nearest"})}
+$("minePanel").addEventListener("change",e=>{const c=e.target.closest("[data-mg]");if(!c)return;const d=mineDoc(),g=c.dataset.mg;
+  d.groupes=c.checked?[...d.groupes.filter(x=>x!==g),g]:d.groupes.filter(x=>x!==g);
+  /* Un ajout devenu inutile (son groupe est coché) ou un retrait sans objet (son groupe est décoché) est oublié. */
+  const inG=x=>d.groupes.includes(grpOf(S.athletes[x]));d.plus=d.plus.filter(x=>!inG(x));d.moins=d.moins.filter(inG);saveMine(d)});
+$("minePanel").addEventListener("input",e=>{if(e.target.id==="mineQ"){M.q=e.target.value;renderMine()}});
+$("minePanel").addEventListener("click",e=>{if(e.target.id==="mineClose"){$("minePanel").hidden=true;return}
+  const b=e.target.closest("[data-mk]");if(!b)return;const k=b.dataset.mk,d=mineDoc();
+  const inG=x=>d.groupes.includes(grpOf(S.athletes[x]));
+  if(b.dataset.on==="1"){d.plus=d.plus.filter(x=>x!==k);if(inG(k))d.moins.push(k)}
+  else{d.moins=d.moins.filter(x=>x!==k);if(!inG(k))d.plus.push(k)}
+  saveMine(d)});
+
+/* Profil : un entraîneur (rôle autre qu'admin) n'a ni l'onglet Tests ni l'import Lenex ; l'en-tête nomme ses groupes. */
+function applyProfile(){const ad=isAdmin();
+  $("tabTests").hidden=!ad;$("importBtn").hidden=!ad;if(!ad&&!$("importPanel").hidden)showImport("");
+  const g=S.mine?(S.mine.groupes||[]):ad?[ELITE,ESPOIR]:[];
+  $("hdrGroups").textContent=g.length?g.join(" & "):"choisis tes groupes";
+  if(!ad&&S.view==="tests")setView("ath")}
+applyProfile();
+/* Premier démarrage d'un entraîneur : pas encore de follow/mine une fois la base relue → choix des groupes. */
+let mineAsked=false;
+function firstRun(){if(mineAsked||isAdmin()||S.mine||!S.db)return;const st=Store.status();if(!st.pulled)return;
+  mineAsked=true;setView("ath");openMine()}
+
 /* ---------- base ---------- */
 (async()=>{
   const db=await Store.ready();SYNC.mount();SYNC.hashConfig();
   if(!db){S.dbFailed=true;if(S.view==="comp")renderComp();$("athBody").innerHTML=`<div class="card empty-state"><b>Base indisponible</b>Ouvre cette page connecté à ton compte Claude pour voir les temps.</div>`;return}
   S.db=db;let gotA=false,gotS=false;
-  db.collection("athletes").onSnapshot(s=>{S.athletes={};s.docs.forEach(d=>S.athletes[d.id]=d.data());gotA=true;if(gotS)render()},e=>console.warn(e));
+  Store.onProfile(()=>{applyProfile();render();renderMine();firstRun()});
+  Store.onStatus(()=>firstRun());
+  /* follow/mine : mes nageurs (document privé, voir « mes nageurs »). Les favoris du Suivi (follow/favs) sont lus par suivi.js. */
+  db.collection("follow").onSnapshot(s=>{const d=s.docs.find(x=>x.id==="mine"),v=d?d.data():null;
+    if(JSON.stringify(v)===JSON.stringify(S.mine))return;S.mine=v;applyProfile();if(gotA&&gotS)render();renderMine()},e=>console.warn(e));
+  db.collection("athletes").onSnapshot(s=>{S.athletes={};s.docs.forEach(d=>S.athletes[d.id]=d.data());gotA=true;if(gotS)render();renderMine()},e=>console.warn(e));
   /* Deux formes coexistent : un document par nageur et par compétition (imports Lenex),
      et un document d'historique par nageur (hist__…, chargé depuis swimdata) qui regroupe ses compétitions.
      En cas de doublon sur la même compétition, le document de compétition l'emporte. */
@@ -902,4 +965,6 @@ function refreshNoteBoxes(){document.querySelectorAll("#viewComp .nbox").forEach
 syncSeg();
 /* Rechargement (geste « tirer pour actualiser ») : on reste dans l'onglet ouvert. Une nouvelle ouverture de l'appli repart sur Compétition. */
 try{const v0=sessionStorage.getItem("ct-view");if(v0&&v0!=="comp"&&["ath","tests","suivi"].includes(v0))setView(v0)}catch(e){}
+/* Tests inaccessible à un entraîneur, même si l'état enregistré de l'interface pointe dessus. */
+if(!isAdmin()&&S.view==="tests")setView("ath");
 if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{});

@@ -104,6 +104,10 @@ section+section{margin-top:22px}
 .empty-state{padding:28px;text-align:center;color:var(--muted)}
 .empty-state b{display:block;color:var(--fg);font-size:17px;margin-bottom:6px}
 #importPanel{margin-bottom:16px;padding:16px}
+#minePanel{margin-bottom:16px;padding:16px}
+#minePanel h3{margin:0 0 8px;font-family:var(--display);font-size:20px}
+.mgrp{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 4px}.mgrp label{display:inline-flex;gap:6px;align-items:center;font-size:15px;min-height:32px}
+.mres{max-height:260px;overflow:auto;margin-top:6px}.mres .svrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 #importPanel h3{margin:0 0 8px;font-family:var(--display);font-size:20px}
 .unk{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0}
 .unk label{font-size:14px;display:inline-flex;gap:6px;align-items:center}
@@ -184,7 +188,7 @@ tr.hasnote td{border-bottom:0}
 </style>
 
 <header class="top">
-  <h1>Carnet d'entraîneur <small>Lausanne Aquatique · Regio Élite &amp; Regio Espoir<span id="appVer"></span></small></h1>
+  <h1>Carnet d'entraîneur <small>Lausanne Aquatique · <span id="hdrGroups">Regio Élite &amp; Regio Espoir</span><span id="appVer"></span></small></h1>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <div class="tabs" role="group" aria-label="Vue">
       <button id="tabComp" aria-pressed="true">Compétition</button>
@@ -198,6 +202,7 @@ tr.hasnote td{border-bottom:0}
 </header>
 
 <div id="importPanel" class="card" hidden></div>
+<div id="minePanel" class="card" hidden></div>
 
 <div class="filters" id="filters" hidden>
   <span><label>Bassin</label><span class="seg" role="group" aria-label="Bassin">
@@ -206,6 +211,7 @@ tr.hasnote td{border-bottom:0}
     <button data-period="season" aria-pressed="true" id="seasonBtn">Saison</button><button data-period="prev" aria-pressed="false" id="prevBtn">Saison passée</button><button data-period="2y" aria-pressed="false">2 ans</button><button data-period="all" aria-pressed="false">À vie</button></span></span>
   <span id="sortWrap"><label>Tri</label><span class="seg" role="group" aria-label="Tri">
     <button data-sort="event" aria-pressed="true">Épreuve</button><button data-sort="points" aria-pressed="false">Points</button></span></span>
+  <span id="mineWrap"><button class="btn ghost" id="mineBtn">Mes nageurs</button></span>
 </div>
 
 <div id="viewAth" class="wrap" hidden>

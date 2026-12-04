@@ -4,7 +4,7 @@
 "use strict";
 (function(root){
 /* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
-const VERSION=39;
+const VERSION=40;
 const API="https://live.swimrankings.net";
 const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 /* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
@@ -68,6 +68,21 @@ function patchNode(x,y){
   for(const{name,value}of[...y.attributes])if(x.getAttribute(name)!==value)x.setAttribute(name,value);
   syncKids(x,y)}
 
-const CU={VERSION,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
+/* ---------- mes nageurs ----------
+   Groupes du club (noms de Team Manager / appli d'engagements). Les anciennes valeurs « Elite » / « Espoir » du carnet sont lues comme Regio Élite / Regio Espoir. */
+const ELITE="Regio Élite",ESPOIR="Regio Espoir",GRP_OLD={Elite:ELITE,Espoir:ESPOIR};
+const grpOf=a=>GRP_OLD[a&&a.group]||(a&&a.group)||"Autres";
+/* Nageurs suivis par l'entraîneur connecté. mine = document privé follow/mine { groupes:[noms], plus:[clés], moins:[clés] } :
+   nageurs dont le groupe est choisi, plus les ajouts, moins les retraits.
+   Sans ce document : fallback (vrai sur l'appareil de l'admin) = comportement v39, fiches sans mine:false ; sinon aucun nageur. */
+function myKeys(athletes,mine,fallback){const out=new Set();
+  if(!mine){if(fallback)for(const[k,a]of Object.entries(athletes||{}))if(a&&a.mine!==false)out.add(k);return out}
+  const G=new Set(mine.groupes||[]),plus=new Set(mine.plus||[]),moins=new Set(mine.moins||[]);
+  for(const[k,a]of Object.entries(athletes||{}))if(a&&!moins.has(k)&&(G.has(grpOf(a))||plus.has(k)))out.add(k);
+  return out}
+/* Groupes affichés, dans l'ordre : ceux choisis, puis « Autres » (ajouts individuels et nageurs d'un groupe non choisi). Sans document : Regio Élite, Regio Espoir, Autres. */
+const myGroups=mine=>[...new Set([...(mine?(mine.groupes||[]):[ELITE,ESPOIR]).filter(g=>g&&g!=="Autres"),"Autres"])];
+
+const CU={VERSION,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
 root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
 })(typeof window!=="undefined"?window:globalThis);

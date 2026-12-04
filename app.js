@@ -31,8 +31,9 @@ async function autoLink(m){
     const c=sl(m.info.city);const hit=all.find(x=>x.startdate===m.info.start&&sl(x.city)===c)||all.find(x=>x.startdate===m.info.start&&(sl(x.city).includes(c)||c.includes(sl(x.city))));
     L.links[m.id]=hit?String(hit.id):null;ls.set("cl-links",L.links);return L.links[m.id]}catch(e){return null}}
 /* --- données du direct, gardées sur l'appareil : sans réseau, la dernière version chargée reste affichée --- */
-/* Nageurs du carnet suivis par l'entraîneur : une fiche marquée mine:false (nageur du club importé, pas à moi) est exclue. */
-function rosterKeys(){return new Set(typeof S!=="undefined"?Object.entries(S.athletes||{}).filter(([,a])=>a&&a.mine!==false).map(([k])=>k):[])}
+/* Mes nageurs : ceux de l'entraîneur connecté (CU.myKeys, via myKeys() de carnet.js). */
+function rosterKeys(){return typeof myKeys==="function"&&typeof S!=="undefined"?myKeys():new Set()}
+const rosterSw=()=>{const R=rosterKeys();return new Set(Object.entries(S.athletes||{}).filter(([k])=>R.has(k)).map(([,a])=>String(a.swrid||"")).filter(Boolean))};
 function saveSr(st){
   const keep=rosterKeys(),byKey={};for(const[k,a]of Object.entries(st.byKey||{}))if(keep.has(k)||(st.club&&String(a.clubid)===st.club))byKey[k]=a;
   const base={id:st.id,main:st.main,events:st.events,agegroups:st.agegroups,byKey,club:st.club,ath:st.ath,heats:st.heats,stamp:st.stamp,lastOk:st.lastOk,clubFile:st.clubFile,now:st.now};
@@ -50,7 +51,7 @@ async function loadSr(id,full){
   const cnt={};for(const k of rosterKeys()){const a=st.byKey[k];if(a)cnt[a.clubid]=(cnt[a.clubid]||0)+1}
   st.club=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
   return st}
-function carnetKeys(m){const s=new Set(rosterKeys());for(const x of m.entries||[]){if(x.relay)(x.legs||[]).forEach(l=>l.a&&s.add(l.a));else s.add(x.a)}return s}
+function carnetKeys(m){const R=rosterKeys(),s=new Set(R);for(const x of m.entries||[]){if(typeof entryMine==="function"&&!entryMine(x,R))continue;if(x.relay)(x.legs||[]).forEach(l=>l.a&&s.add(l.a));else s.add(x.a)}return s}
 const isRelayEv=x=>x&&typeof x==="object"&&x.isrelay;
 async function refresh(m,force){
   const id=L.links[m.id];if(!id||L.busy)return;L.busy=true;
@@ -90,7 +91,7 @@ const resKey=(aid,r)=>aid+"|"+r.eventid+(r.status?"|"+r.status:"");
 function resultKeys(st){
   const keys=[],roster=rosterKeys();
   for(const k of roster){const a=st.byKey[k];const f=a&&st.ath[a.id];if(!f)continue;for(const r of f.results||[])if(r.swimtime||r.status)keys.push(resKey(a.id,r))}
-  const sw=new Set(Object.values(S.athletes||{}).map(a=>String(a.swrid||"")).filter(Boolean)),aid=new Set([...roster].map(k=>st.byKey[k]&&String(st.byKey[k].id)).filter(Boolean));
+  const sw=rosterSw(),aid=new Set([...roster].map(k=>st.byKey[k]&&String(st.byKey[k].id)).filter(Boolean));
   for(const[eid,x]of Object.entries(st.events||{})){if(!isRelayEv(x))continue;for(const o of relayRows(st,eid)){const r=o.row;if(!o.res||!(r.swimtime||r.status))continue;
     if((r.athletes||[]).some(a=>sw.has(String(a.swrid||""))||aid.has(String(a.id))))keys.push("R|"+eid+"|"+(r.teamnumber||r.id))}}
   return keys}
@@ -360,14 +361,14 @@ async function saveToCarnet(m,silent){
    celles où tes nageurs sont inscrits et crée la feuille de route. Les feuilles créées ainsi se complètent seules. */
 async function autoScan(force){
   const day=todayIso(),mem=ls.get("cl-scan2",{});if(!force&&mem.day===day)return;
-  if(typeof S==="undefined"||!S.db||!Object.keys(S.athletes||{}).length)return;
+  if(typeof S==="undefined"||!S.db||!Object.keys(S.athletes||{}).length||!rosterKeys().size)return;
   ls.set("cl-scan2",{day});
   try{const groups=await meetList();
     const since=new Date(Date.now()-730*864e5).toISOString().slice(0,10),nat=new Set(["SUI"]);
     for(const w of S.swims||[])if(w.meet&&w.meet.nation&&(w.meet.date||"")>=since)nat.add(w.meet.nation);
     const lim=new Date(Date.now()+21*864e5).toISOString().slice(0,10);
     const cand=groups.filter(g=>nat.has(g.code)).flatMap(g=>g.meets||[]).filter(x=>x.enddate>=new Date(Date.now()-3*864e5).toISOString().slice(0,10)&&x.startdate<=lim);
-    const roster=rosterKeys(),sws=new Set(Object.values(S.athletes||{}).map(a=>String(a.swrid||"")).filter(Boolean));let made=0;
+    const roster=rosterKeys(),sws=rosterSw();let made=0;
     for(const x of cand){const key=x.startdate+"-"+sl(x.city),ex=C.meets.find(m=>m.id===key);
       if(ex&&!(ex.source&&String(ex.source).startsWith("live:")))continue;
       let ath;try{ath=arr(await getJ(`/meets/${x.id}/athletes.json`))}catch(e){continue}
@@ -400,7 +401,7 @@ async function createFromLive(id,opt){opt=opt||{};
   const msg=t=>{const el=document.getElementById("liveMsg");if(el)el.textContent=t};
   msg("Lecture du direct…");
   try{
-    const st=await loadSr(id,true);const roster=Object.entries(S.athletes).filter(([,a])=>a.mine!==false);
+    const st=await loadSr(id,true);const R=rosterKeys(),roster=Object.entries(S.athletes).filter(([k])=>R.has(k));
     const mine=roster.map(([k])=>[k,st.byKey[k]]).filter(x=>x[1]);
     if(!mine.length){msg("Aucun de tes nageurs n'est inscrit à cette compétition (ou les inscriptions ne sont pas encore publiées).");return}
     const files=await pool(mine,6,([,a])=>getJ(`/meets/${id}/athletes/${a.id}.json`));
@@ -420,6 +421,10 @@ async function createFromLive(id,opt){opt=opt||{};
     const ex=C.meets.find(x=>x.id===info.key);
     if(opt.silent){if(ex&&!opt.update)return;if(ex&&ex.source&&!String(ex.source).startsWith("live:"))return}
     else if(ex&&!confirm("Une feuille de route existe déjà pour cette compétition. La remplacer ? Les notes sont conservées."))return msg("");
+    /* Feuille commune : les engagements des nageurs d'un autre entraîneur (créés sur son appareil) sont gardés, avec leurs épreuves et réunions. */
+    if(ex){const keep=(ex.entries||[]).filter(x=>!x.relay&&x.a&&!R.has(x.a)&&S.athletes[x.a]),have=new Set(evs.map(e=>e.id));
+      for(const x of keep){entries.push(x);const e=(ex.events||[]).find(y=>y.id===x.ev);if(e&&!have.has(e.id)){evs.push(e);have.add(e.id)}}
+      for(const z of ex.sessions||[])if(!sessions.some(y=>y.date===z.date)&&evs.some(e=>e.date===z.date))sessions.push(z);sessions.sort((p,q)=>p.date.localeCompare(q.date)||p.n-q.n)}
     await S.db.collection("meets").doc(info.key).set({info,sessions,events:evs,entries,imported:new Date().toISOString(),source:"live:"+id});
     L.links[info.key]=String(id);ls.set("cl-links",L.links);if(opt.silent)return true;L.picker=false;C.pick=info.key;C.day=null;renderComp();
   }catch(e){msg("Création impossible ("+e.message+").")}}

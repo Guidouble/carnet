@@ -1,0 +1,147 @@
+/* v40 multi-entraîneurs, de bout en bout dans Chromium (Playwright), contre le vrai backend/Code.gs exécuté dans Node (tests/fake-gas.js).
+   Scénario dans l'ordre de la mise en service : script v40 déployé → appli v39 → migrate_() → appli v40 ; puis l'appareil de la collègue.
+   L'appli v39 est le commit V39 (git). Sans Playwright ou sans git, ces tests sont ignorés. */
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),os=require("node:os"),http=require("node:http"),{execSync}=require("node:child_process");
+let chromium=null;try{({chromium}=require("playwright"))}catch(e){}
+const fakeGas=require("./fake-gas.js"),fixture=require("./fixture-v40.js");
+const ROOT=path.join(__dirname,".."),V39="a275a0733b64ca420de1ca636ce2eb8a6842e001";
+let v39dir=null;try{v39dir=fs.mkdtempSync(path.join(os.tmpdir(),"carnet-v39-"));execSync(`git archive ${V39} | tar -x -C "${v39dir}"`,{cwd:ROOT,stdio:"pipe"})}catch(e){v39dir=null}
+const URL_GAS="https://script.google.com/macros/s/TEST/exec",K={admin:"cle-admin-e2e",coach:"cle-coach-e2e"};
+const cfgLink=(base,k)=>base+"#cfg="+Buffer.from(JSON.stringify({url:URL_GAS,k})).toString("base64");
+const TYPES={".html":"text/html",".js":"text/javascript",".json":"application/json",".webmanifest":"application/json",".png":"image/png"};
+
+test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git absent (appli v39)":false,timeout:240000},async t=>{
+  const F=fixture(),gas=fakeGas(K),old=Date.now()-86400000;
+  for(const[c,docs]of Object.entries(F.data))for(const[id,d]of Object.entries(docs))gas.seed(c,id,d,old);
+  const srv={root:v39dir};const server=http.createServer((q,r)=>{const p=decodeURIComponent(new URL(q.url,"http://x").pathname);const f=path.join(srv.root,p==="/"?"index.html":p);
+    fs.readFile(f,(e,b)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{"Content-Type":TYPES[path.extname(f)]||"application/octet-stream","Cache-Control":"no-store"});r.end(b)})});
+  await new Promise(r=>server.listen(0,"127.0.0.1",r));const BASE=`http://127.0.0.1:${server.address().port}/`;
+  const net={gasDown:false,live:null};
+  const browser=await chromium.launch();
+  async function device(){const ctx=await browser.newContext({serviceWorkers:"block",viewport:{width:1280,height:900}});
+    await ctx.route(u=>u.href.startsWith(URL_GAS),async route=>{if(net.gasDown)return route.abort();const q=route.request(),u=new URL(q.url());
+      const j=q.method()==="POST"?gas.post(JSON.parse(q.postData())):gas.get(Object.fromEntries(u.searchParams));
+      route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(j)})});
+    await ctx.route(u=>u.hostname==="live.swimrankings.net",route=>{const u=new URL(route.request().url()),p=u.pathname+(u.search||"");const b=net.live&&net.live(p);
+      b?route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(b)}):route.fulfill({status:503,body:""})});
+    await ctx.route(u=>!u.href.startsWith(BASE)&&!u.href.startsWith(URL_GAS)&&u.hostname!=="live.swimrankings.net",r=>r.abort());
+    const page=await ctx.newPage();page.on("dialog",d=>d.accept());const errs=[];page.on("pageerror",e=>errs.push(String(e)));page.errs=errs;return page}
+  const synced=page=>page.waitForFunction(()=>{const s=Store.status();return s.pulled!==false&&s.pending===0&&s.state==="ok"},null,{timeout:20000});
+  const sideCount=page=>page.evaluate(()=>document.querySelectorAll("#side .sw").length);
+  const tab=async(page,id)=>{await page.click("#"+id);await page.waitForTimeout(250)};
+  /* Ce que l'entraîneur voit : en-tête, onglets, liste, trois fiches, Tests, Compétition, Suivi. */
+  async function snap(page){const o={};
+    o.header=(await page.textContent("header h1 small")).replace(/ · v\d+$/,"");
+    o.tabs=await page.evaluate(()=>[...document.querySelectorAll(".tabs button")].filter(b=>!b.hidden).map(b=>b.textContent));
+    o.importBtn=await page.isVisible("#importBtn");
+    await tab(page,"tabAth");o.side=await page.innerText("#side");
+    o.fiches=[];for(const k of[F.admin[0],F.admin[17],F.admin[27]]){await page.click(`#side .sw[data-k="${k}"]`);await page.waitForTimeout(150);o.fiches.push(await page.innerText("#athBody"))}
+    if(o.tabs.includes("Tests")){await tab(page,"tabTests");o.tests=await page.innerText("#viewTests")}
+    await tab(page,"tabComp");o.comp=await page.innerText("#viewComp");
+    await tab(page,"tabSuivi");await page.waitForTimeout(400);o.suivi=await page.innerText("#viewSuivi");
+    await tab(page,"tabComp");return o}
+  const local=(page,c)=>page.evaluate(c=>Object.keys(Store.dump().collections[c]||{}).sort(),c);
+  const rows=c=>gas.rows().filter(r=>r.c===c);
+  /* SHOTS=<dossier> : captures d'écran aux étapes clés (vérification visuelle). */
+  const shot=(page,name)=>process.env.SHOTS?page.screenshot({path:path.join(process.env.SHOTS,name+".png")}):null;
+  try{
+    const A=await device();let S39;
+    await t.test("appli v39 contre le nouveau script (pas encore migré) : connexion, lecture, écriture",async()=>{
+      await A.goto(cfgLink(BASE,K.admin));await A.waitForFunction(()=>document.querySelectorAll("#side .sw").length>0,null,{timeout:20000});await synced(A);
+      assert.equal(await sideCount(A),28);
+      await A.evaluate(()=>S.db.collection("notes").doc("note-v39-en-ligne").set({a:"x",text:"écrite par v39"}));await synced(A);
+      assert.ok(rows("notes").some(r=>r.id==="gj__note-v39-en-ligne"),"écriture v39 rangée chez l'admin");
+      await A.reload();await A.waitForFunction(()=>document.querySelectorAll("#side .sw").length===28);await synced(A);
+      S39=await snap(A);assert.deepEqual(A.errs,[])});
+
+    await t.test("migrate_() deux fois : même résultat ; appli v39 après migration : identique",async()=>{
+      const r1=gas.migrate(),once=JSON.stringify(gas.rows()),r2=gas.migrate();
+      assert.equal(r1.renamed,4);assert.deepEqual(r1.mine,{groupes:["Regio Élite","Regio Espoir"],plus:[],moins:[]});
+      assert.deepEqual([r2.renamed,r2.merged,r2.mine],[0,0,"déjà présent"]);assert.equal(JSON.stringify(gas.rows()),once);
+      assert.ok(rows("notes").every(r=>r.id.startsWith("gj__"))&&rows("follow").every(r=>r.id.startsWith("gj__")));
+      await A.reload();await A.waitForFunction(()=>document.querySelectorAll("#side .sw").length===28);await synced(A);
+      assert.deepEqual(await snap(A),S39);
+      assert.deepEqual(await local(A,"notes"),[...Object.keys(F.data.notes),"note-v39-en-ligne"].sort())});
+
+    await t.test("appareil admin avec données locales v39 et une écriture en attente → v40 : rien ne disparaît, rien ne change à l'écran",async()=>{
+      net.gasDown=true;await A.evaluate(()=>S.db.collection("notes").doc("note-v39-en-attente").set({a:"x",text:"hors ligne"}));
+      await A.waitForFunction(()=>Store.status().pending===1);
+      const before={notes:await local(A,"notes"),follow:await local(A,"follow"),athletes:await local(A,"athletes"),tests:await local(A,"tests")};
+      srv.root=ROOT;net.gasDown=false;await A.reload();
+      await A.waitForFunction(()=>CU.VERSION===40&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
+      assert.ok(rows("notes").some(r=>r.id==="gj__note-v39-en-attente"),"écriture en attente envoyée chez l'admin");
+      assert.deepEqual(await local(A,"notes"),before.notes);assert.deepEqual(await local(A,"athletes"),before.athletes);assert.deepEqual(await local(A,"tests"),before.tests);
+      assert.deepEqual(await local(A,"follow"),[...new Set([...before.follow,"mine"])].sort());
+      assert.deepEqual(await A.evaluate(()=>[Store.profile().role,Store.profile().coach,myKeys().size,!!S.mine]),["admin","gj",28,true]);
+      const S40=await snap(A);await tab(A,"tabAth");await shot(A,"0-admin-v40-nageur");
+      /* Seul changement voulu : la feuille de route n'affiche plus les nageurs de la collègue (Futura). */
+      const fut=[F.club[0],F.club[1]].map(k=>F.athletes[k]);
+      for(const a of fut){assert.ok(S39.comp.includes(`${a.first} ${a.last}`)||S39.comp.includes(a.last),"v39 les affichait");assert.ok(!S40.comp.includes(`${a.first} ${a.last}`),"v40 ne les affiche plus")}
+      assert.ok(S40.comp.includes("Hors-Carnet"),"nageur absent du carnet toujours affiché");
+      const strip=o=>({...o,comp:undefined});assert.deepEqual(strip(S40),strip(S39));
+      assert.ok(S40.fiches.every(f=>!f.includes("Team Manager")));
+      assert.deepEqual(A.errs,[])});
+
+    await t.test("admin : bouton « Mes nageurs » = Regio Élite et Regio Espoir cochés",async()=>{
+      await tab(A,"tabAth");await A.click("#mineBtn");await A.waitForSelector("#minePanel:not([hidden])");
+      const g=await A.evaluate(()=>[...document.querySelectorAll("#minePanel [data-mg]")].map(i=>[i.dataset.mg,i.checked,i.parentElement.textContent.trim()]));
+      assert.deepEqual(g.filter(x=>x[1]).map(x=>x[0]),["Regio Élite","Regio Espoir"]);
+      assert.ok(g.some(x=>x[2]==="Futura (31)")&&g.some(x=>x[2]==="Kids 10 (15)"));
+      await A.click("#mineClose")});
+
+    const B=await device();
+    await t.test("collègue : premier démarrage → choix des groupes ; ni Tests, ni import, ni mes notes, ni mes favoris",async()=>{
+      await B.goto(cfgLink(BASE,K.coach));await B.waitForSelector("#minePanel:not([hidden])",{timeout:20000});await synced(B);
+      assert.deepEqual(await B.evaluate(()=>[Store.profile().role,Store.profile().coach]),["coach","cylia"]);
+      assert.equal(await B.isVisible("#tabTests"),false);assert.equal(await B.isVisible("#importBtn"),false);
+      assert.deepEqual([await local(B,"notes"),await local(B,"follow"),await local(B,"tests")],[[],[],[]]);
+      assert.equal(await sideCount(B),0);
+      await shot(B,"1-collegue-premier-demarrage");
+      await B.check('#minePanel [data-mg="Futura"]');await B.check('#minePanel [data-mg="Kids 10"]');await synced(B);
+      assert.equal(await sideCount(B),46);
+      assert.deepEqual(await B.evaluate(()=>[...document.querySelectorAll("#side .grp")].map(x=>x.textContent)),["Futura","Kids 10"]);
+      assert.equal((await B.textContent("header h1 small")).replace(/ · v\d+$/,""),"Lausanne Aquatique · Futura & Kids 10");
+      assert.ok(rows("follow").some(r=>r.id==="cylia__mine"));
+      await B.fill("#mineQ","dub");await B.waitForTimeout(200);await shot(B,"2-collegue-groupes-choisis");
+      await B.fill("#mineQ","");await B.click("#mineClose");
+      await B.click(`#side .sw[data-k="${F.club[0]}"]`);const fiche=await B.innerText("#athBody");
+      assert.ok(/50 Dos\nTeam Manager[\s\S]*Coupe Vaudoise/.test(fiche)&&!fiche.includes("swimrankings"),fiche);
+      await tab(B,"tabSuivi");await B.waitForTimeout(300);assert.ok(!(await B.innerText("#viewSuivi")).includes("Rivale Martin"));
+      assert.deepEqual(B.errs,[])});
+
+    await t.test("collègue : feuille de route avec ses nageurs seulement ; ses notes ne remontent pas chez moi",async()=>{
+      await tab(B,"tabComp");const comp=await B.innerText("#viewComp"),a0=F.athletes[F.admin[0]],c0=F.athletes[F.club[0]];
+      assert.ok(comp.includes(`${c0.first} ${c0.last}`)||comp.includes(c0.last));assert.ok(!comp.includes(`${a0.first} ${a0.last}`));
+      assert.ok(comp.includes("Coupe Vaudoise · Team Manager"),"MPP importée : compétition + Team Manager");await shot(B,"3-collegue-competition");
+      const nid=`${F.club[0]}__${F.today}__50-FREE`;
+      await B.fill(`textarea[id="nt-${nid}"]`,"Note de Cylia");await B.click("header h1");await B.waitForTimeout(1500);await synced(B);
+      assert.ok(rows("notes").some(r=>r.id==="cylia__"+nid));
+      await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(1200);await synced(A);
+      assert.ok(!(await local(A,"notes")).includes(nid));assert.equal(await A.evaluate(id=>!!C.notes[id],nid),false);
+      assert.ok(!(await local(B,"notes")).some(id=>Object.keys(F.data.notes).includes(id)))});
+
+    await t.test("collègue : onglet Tests inaccessible même via l'état enregistré ; une écriture tests ne bloque pas la file",async()=>{
+      await B.evaluate(()=>sessionStorage.setItem("ct-view","tests"));await B.reload();await B.waitForFunction(()=>document.querySelectorAll("#side .sw").length===46,null,{timeout:20000});
+      assert.equal(await B.evaluate(()=>S.view),"ath");assert.equal(await B.isVisible("#viewTests"),false);assert.equal(await B.isVisible("#minePanel"),false);
+      const n0=rows("tests").length;
+      await B.evaluate(()=>{S.db.collection("tests").doc("x").set({});S.db.collection("meetx").doc("essai").set({dns:{},fin:{},t:{}})});await B.waitForTimeout(800);await synced(B);
+      assert.equal(rows("tests").length,n0);assert.ok(rows("meetx").some(r=>r.id==="essai"));assert.deepEqual(B.errs,[])});
+
+    await t.test("compétition commune créée depuis le direct sur les deux appareils : aucun engagé ne disparaît",async()=>{
+      const a=F.athletes[F.admin[5]],c=F.athletes[F.club[5]],T=F.today;
+      net.live=p=>p==="/index.php?Cmd=Meets"?{meetgroups:[{code:"SUI",name:"Suisse",meets:[{id:999,name:"Meeting de Renens",city:"Renens",startdate:T,enddate:T,status:1}]}]}
+        :p==="/meets/999/main.json"?{id:999,name:"Meeting de Renens",city:"Renens",startdate:T,enddate:T,course:"2",status:1}
+        :p==="/meets/999/events.json"?{"7":{id:7,number:"7",distance:"50",stroke:"1",gender:"3",date:T,time:"10:00",round:"2"}}
+        :p==="/meets/999/agegroups.json"?{}
+        :p==="/meets/999/athletes.json"?[{id:11,lastname:a.last,firstname:a.first,clubid:5},{id:12,lastname:c.last,firstname:c.first,clubid:5}]
+        :/^\/meets\/999\/athletes\/1[12]\.json$/.test(p)?{entries:[{eventid:"7",entrytime:"30.00",entrycourse:"1"}],results:[]}:null;
+      const key=T+"-renens",ent=()=>{const r=rows("meets").find(x=>x.id===key);return r?JSON.parse(r.json).entries.map(e=>e.a).sort():[]};
+      await A.evaluate(()=>LIVE.autoScan(true));await A.waitForTimeout(500);await synced(A);assert.deepEqual(ent(),[F.admin[5]]);
+      await B.evaluate(()=>Store.syncNow());await B.waitForTimeout(800);await synced(B);
+      await B.evaluate(()=>LIVE.autoScan(true));await B.waitForTimeout(500);await synced(B);assert.deepEqual(ent(),[F.admin[5],F.club[5]].sort());
+      await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(800);await synced(A);
+      await A.evaluate(()=>LIVE.autoScan(true));await A.waitForTimeout(500);await synced(A);assert.deepEqual(ent(),[F.admin[5],F.club[5]].sort());
+      net.live=null});
+  }finally{await browser.close();server.close();fs.rmSync(v39dir,{recursive:true,force:true})}
+});
