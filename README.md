@@ -1,4 +1,8 @@
-# Carnet v40 — plusieurs entraîneurs
+# Carnet d'entraîneur
+
+Notes de fonctionnement et de mise à jour, par version (v40 : plusieurs entraîneurs ; puis v41 à v44 en fin de fichier).
+
+## v40 — plusieurs entraîneurs
 
 Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin (G.) garde tout ; une entraîneuse (Cylia, rôle `coach`) a la même appli sans Tests ni import Lenex, avec ses nageurs, ses notes et ses favoris.
 
