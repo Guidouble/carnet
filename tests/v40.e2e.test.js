@@ -69,7 +69,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.waitForFunction(()=>Store.status().pending===1);
       const before={notes:await local(A,"notes"),follow:await local(A,"follow"),athletes:await local(A,"athletes"),tests:await local(A,"tests")};
       srv.root=ROOT;net.gasDown=false;await A.reload();
-      await A.waitForFunction(()=>CU.VERSION===40&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
+      await A.waitForFunction(()=>CU.VERSION===41&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
       assert.ok(rows("notes").some(r=>r.id==="gj__note-v39-en-attente"),"écriture en attente envoyée chez l'admin");
       assert.deepEqual(await local(A,"notes"),before.notes);assert.deepEqual(await local(A,"athletes"),before.athletes);assert.deepEqual(await local(A,"tests"),before.tests);
       assert.deepEqual(await local(A,"follow"),[...new Set([...before.follow,"mine"])].sort());
@@ -115,13 +115,40 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await tab(B,"tabComp");const comp=await B.innerText("#viewComp"),a0=F.athletes[F.admin[0]],c0=F.athletes[F.club[0]];
       assert.ok(comp.includes(`${c0.first} ${c0.last}`)||comp.includes(c0.last));assert.ok(!comp.includes(`${a0.first} ${a0.last}`));
       assert.ok(comp.includes("Coupe Vaudoise · Team Manager"),"MPP importée : compétition + Team Manager");
-      assert.ok(!comp.includes("Retirer la feuille de route"),"bouton retiré");await shot(B,"3-collegue-competition");
+      assert.ok(!comp.includes("Retirer la feuille de route"),"bouton retiré");
+      /* Feuille où seuls mes nageurs à moi (admin) sont engagés : absente chez elle (v41). */
+      await B.evaluate(()=>S.db.collection("meets").doc("zz-admin-seul").set({info:{key:"zz-admin-seul",name:"Meeting admin seul",city:"Sion",course:"SCM",start:isoToday(),end:isoToday()},sessions:[],events:[{id:"1",n:1,d:50,s:"FREE",rc:1,relay:false,r:"TIM",g:"X",date:isoToday(),sess:1,time:"",c:"SCM"}],entries:[{a:S.athletes&&Object.keys(S.athletes).find(k=>!myKeys().has(k)),ev:"1"}]}));
+      await B.waitForTimeout(300);assert.ok(!(await B.evaluate(()=>shownMeets().map(m=>m.id))).includes("zz-admin-seul"));
+      assert.ok(!(await B.innerText("#viewComp")).includes("Meeting admin seul"));
+      await B.evaluate(()=>S.db.collection("meets").doc("zz-admin-seul").delete());await shot(B,"3-collegue-competition");
       const nid=`${F.club[0]}__${F.today}__50-FREE`;
       await B.fill(`textarea[id="nt-${nid}"]`,"Note de Cylia");await B.click("header h1");await B.waitForTimeout(1500);await synced(B);
       assert.ok(rows("notes").some(r=>r.id==="cylia__"+nid));
       await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(1200);await synced(A);
       assert.ok(!(await local(A,"notes")).includes(nid));assert.equal(await A.evaluate(id=>!!C.notes[id],nid),false);
       assert.ok(!(await local(B,"notes")).some(id=>Object.keys(F.data.notes).includes(id)))});
+
+    await t.test("réglages des notes : Cylia ne garde que Départ, Coulées, Virages, Nage ; rien ne change chez moi",async()=>{
+      await tab(B,"tabComp");await B.click("#cPrefs");await B.waitForSelector("#prefsPanel:not([hidden])");
+      const keep=["dep","coul","vir","nage"];
+      for(const k of await B.evaluate(()=>[...document.querySelectorAll("#prefsPanel [data-pref]")].map(i=>i.dataset.pref)))
+        if(!keep.includes(k))await B.uncheck(`#prefsPanel [data-pref="${k}"]`);
+      await B.click("#prefsClose");await synced(B);
+      const doc=JSON.parse(rows("follow").find(r=>r.id==="cylia__prefs").json);
+      assert.deepEqual(doc.hide.sort(),["all","deb","end","fin","m1","m2","resp","s_back","s_breast","s_fly","s_free","split","sv","tech","text"]);
+      const card=async(page,a)=>page.evaluate(a=>{const box=[...document.querySelectorAll("#viewComp .nbox")].find(b=>b.dataset.nid.startsWith(a+"__"));const c=box.closest(".ccard");
+        return{tags:[...box.querySelectorAll(".tag")].map(t=>t.dataset.tag),text:!!box.querySelector(".ntxt"),resp:!!box.querySelector(".respc"),sv:!!box.querySelector(".svin"),
+          split:[...c.querySelectorAll("details.spl")].filter(d=>getComputedStyle(d).display!=="none"&&/passage/i.test(d.textContent)).length}},a);
+      const cb=await card(B,F.club[0]);await shot(B,"4-collegue-notes-reduites");
+      assert.deepEqual(cb,{tags:["dep","coul","vir","nage"],text:false,resp:false,sv:false,split:0});
+      /* La note écrite plus tôt n'est pas perdue : elle reste dans le Sheet et réapparaît si elle réaffiche le commentaire. */
+      assert.equal(JSON.parse(rows("notes").find(r=>r.id===`cylia__${F.club[0]}__${F.today}__50-FREE`).json).text,"Note de Cylia");
+      const tg=`#viewComp .nbox[data-nid="${F.club[0]}__${F.today}__50-FREE"] .tag[data-tag="coul"]`;await B.click(tg);await B.waitForTimeout(1500);await synced(B);
+      assert.deepEqual(JSON.parse(rows("notes").find(r=>r.id===`cylia__${F.club[0]}__${F.today}__50-FREE`).json).tags,{coul:1});
+      await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(1000);await tab(A,"tabComp");
+      const ca=await card(A,F.admin[0]);
+      assert.deepEqual(ca,{tags:["dep","coul","vir","nage","fin"],text:true,resp:true,sv:true,split:ca.split});
+      assert.equal(await A.evaluate(()=>S.prefs),null);assert.deepEqual([A.errs,B.errs],[[],[]])});
 
     await t.test("collègue : onglet Tests inaccessible même via l'état enregistré ; une écriture tests ne bloque pas la file",async()=>{
       await B.evaluate(()=>sessionStorage.setItem("ct-view","tests"));await B.reload();await B.waitForFunction(()=>document.querySelectorAll("#side .sw").length===46,null,{timeout:20000});
