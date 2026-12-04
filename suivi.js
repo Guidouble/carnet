@@ -138,7 +138,7 @@ async function waPbLoad(st,list){
   ls.set("sv-wapb",F.wapb);render()}
 
 /* ---------- état ---------- */
-const F={merge:ls.get("sv-merge",true),clubName:ls.get("sv-myclub",""),col:new Set(ls.get("sv-col",[])),hideHeats:ls.get("sv-hideheats",false),wapb:ls.get("sv-wapb",{}),wapbPend:new Set(),meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
+const F={merge:ls.get("sv-merge",true),clubName:ls.get("sv-myclub","")||"lausanne-aquatique",col:new Set(ls.get("sv-col",[])),hideHeats:ls.get("sv-hideheats",false),wapb:ls.get("sv-wapb",{}),wapbPend:new Set(),meet:ls.get("sv-meet",null),nation:ls.get("sv-nat","SUI"),mode:ls.get("sv-mode","club"),club:null,day:null,
   open:new Set(),rank:new Set(),frank:new Set(),ath:null,favs:{},groups:null,groupsAt:0,found:ls.get("sv-found",{}),st:{},busy:false,q:"",manage:false};
 const db=()=>typeof S!=="undefined"&&S.db;
 function roster(){return typeof S!=="undefined"?S.athletes||{}:{}}
@@ -185,13 +185,13 @@ function rosterClub(st){const n=rosterN();if(st._mcN===n)return st.rClub;
   const cnt={};for(const a of st.athletes||[])if(isMine(a))cnt[a.clubid]=(cnt[a.clubid]||0)+1;
   st.rClub=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;st._mcN=n;return st.rClub}
 /* Club suivi : celui où sont inscrits les nageurs du carnet. Sans nageur du carnet inscrit (p. ex. Kids-Ligue) : le club du même nom
-   que dans la compétition jumelle du jour, sinon le dernier club reconnu sur cet appareil. */
+   que dans la compétition jumelle du jour, sinon le dernier club reconnu sur cet appareil (par défaut Lausanne Aquatique). */
 function myClubOf(st){if(st.wa)return st.myClub;let mc=rosterClub(st);
   const byName=nm=>{const c=nm&&Object.values(st.clubs||{}).find(c=>sl(c.name||c.shortname||"")===nm);return c?String(c.id):null};
   if(mc){const nm=sl(clubName(st,mc));if(nm&&F.clubName!==nm){F.clubName=nm;ls.set("sv-myclub",nm)}}
   else{const ids=F.meet?[String(F.meet),...twins(F.meet)]:[];
     if(ids.includes(String(st.id)))for(const id of ids){const o=F.st[id];if(!o||o===st||!o.main)continue;const oc=rosterClub(o);if(oc&&(mc=byName(sl(clubName(o,oc)))))break}
-    /* Aucun nageur du carnet inscrit : dernier club reconnu sur cet appareil (Lausanne Aquatique). */
+    /* Aucun nageur du carnet inscrit : dernier club reconnu sur cet appareil, Lausanne Aquatique par défaut. */
     if(!mc)mc=byName(F.clubName)}
   st.myClub=mc;return mc}
 /* Compétitions jumelles : swimrankings crée parfois deux compétitions le même jour au même endroit (p. ex. Futura et Kids-Ligue à Cossonay).
