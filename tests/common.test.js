@@ -111,6 +111,11 @@ test("app.js et suivi.js n'ont plus leur propre copie des outils partagés",()=>
   for(const f of["app.js","suivi.js"]){const src=fs.readFileSync(path.join(ROOT,f),"utf8");
     for(const n of shared)assert.doesNotMatch(src,new RegExp(`^(const|let|function) ${n}\\b|^const [^\\n]*,${n}=`,"m"),`${f} redéfinit ${n}`)}
 });
+test("la version affichée (common.js) est celle du service worker (sw.js)",()=>{
+  const sw=fs.readFileSync(path.join(ROOT,"sw.js"),"utf8");
+  assert.equal(sw.match(/const VERSION="carnet-v(\d+)"/)[1],String(CU.VERSION));
+  assert.match(fs.readFileSync(path.join(ROOT,"index.html"),"utf8"),/id="appVer"/);
+});
 test("common.js est chargé avant app.js et mis en cache hors ligne",()=>{
   const html=fs.readFileSync(path.join(ROOT,"index.html"),"utf8"),sw=fs.readFileSync(path.join(ROOT,"sw.js"),"utf8");
   assert.ok(html.indexOf('src="common.js"')>0&&html.indexOf('src="common.js"')<html.indexOf('src="app.js"'));

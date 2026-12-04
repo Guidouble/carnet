@@ -5,6 +5,7 @@
 "use strict";
 (function(){
 const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls}=CU;
+{const v=document.getElementById("appVer");if(v)v.textContent=" · v"+CU.VERSION}
 const POLL_MS=30000;
 const SR_GENDER={"1":"M","2":"F","3":"X"};
 /* Codes de tour Splash observés sur 5 compétitions : 8 et 9 = finales, 2 et 99 = séries du matin, 3 à 7 = demi-finales (supposé). */

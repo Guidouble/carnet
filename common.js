@@ -3,6 +3,8 @@
    Chargé avant app.js et suivi.js ; expose window.CU (et module.exports sous Node pour les tests). */
 "use strict";
 (function(root){
+/* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
+const VERSION=31;
 const API="https://live.swimrankings.net";
 const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 /* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
@@ -44,6 +46,6 @@ function waCourse(x,BASE){const s0=(x.CompetitionName||x.c||"")+" "+(x.Competiti
   if(!d||!k||!t||!pts||!BASE)return"";const B=t*Math.cbrt(pts/1000),e=c=>{const b=BASE[`${c}|${g}|${d}|${k}`];return b?Math.abs(B-b)/b:9},a=e("SCM"),l=e("LCM");
   return a<0.005&&l>0.01?"SCM":l<0.005&&a>0.01?"LCM":""}
 
-const CU={API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse};
+const CU={VERSION,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse};
 root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
 })(typeof window!=="undefined"?window:globalThis);
