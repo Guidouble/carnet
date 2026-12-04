@@ -213,7 +213,8 @@ async function refresh(force){
       relayIds(st,list).forEach(e=>ev.add(e));
       const td=today(),need=[...ev].filter(e=>force||!st.res[e]||+st.res[e].status!==5||(st.events[e]&&st.events[e].date===td));
       const rr=await pool(need,6,e=>SRC.file(id,"results/"+e));need.forEach((e,i)=>{if(rr[i])st.res[e]=rr[i]});
-      st.stamp=stamp}
+      /* Fiche de nageur non reçue (réseau faible) : le tampon n'est pas validé, la lecture est refaite (voir la boucle en bas). */
+      const miss=list.filter(a=>!st.ath[a.id]).length;st.miss=miss;st.missTry=miss?(st.missTry||0)+1:0;st.stamp=miss?null:stamp}
     await loadHeats(st,heatIds(st,list));
     if(F.ath&&F.ath.meet===id)await athLoad(st,F.ath.id,true,true);
     st.lastOk=Date.now();st.err=null}
@@ -415,7 +416,7 @@ function head(st){
     ${F.mode==="fav"?`<button class="btn ghost" data-svact="manage" style="padding:4px 10px">${F.manage?"Fermer":"Gérer / ajouter"}</button>`:""}</div>`:""}`}
 function bar(st){const on=liveNow(st);const when=st.lastOk?new Date(st.lastOk).toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
   return`<div class="card" style="padding:8px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:50%;background:${st.err?"var(--lane)":on?"var(--good)":"var(--muted)"}"></i><b>${h(st.main.name)}</b></span>
-    <span class="muted">${h(st.main.city)} · ${String(st.main.course)==="1"?"50 m":"25 m"} · ${st.err?h(st.err)+(st.lastOk?" · données de "+when:""):on?"en direct, vérifié à "+when:+st.main.status===5?"terminée":"données de "+when}</span><span style="flex:1"></span>
+    <span class="muted">${h(st.main.city)} · ${String(st.main.course)==="1"?"50 m":"25 m"} · ${st.err?h(st.err)+(st.lastOk?" · données de "+when:""):on?"en direct, vérifié à "+when:+st.main.status===5?"terminée":"données de "+when}</span>${st.miss?`<span style="color:var(--lane)">${st.miss} nageur${st.miss>1?"s":""} non chargé${st.miss>1?"s":""} (réseau) : ${st.missTry<6?"nouvel essai dans 30 s":"touche Actualiser"}</span>`:""}<span style="flex:1"></span>
     <button class="btn ghost" data-svact="now" style="padding:4px 10px">Actualiser</button><a class="muted" style="font-size:13px" target="_blank" rel="noopener" href="${h(st.wa?WA.link(st.id.slice(3)):SRC.link(st.id))}">source ↗</a></div>`}
 function manageHtml(st){
   const q=sl(F.q),hits=q.length>=2?st.athletes.filter(a=>sl(nameOf(a)).includes(q)||sl((a.lastname||"")+" "+(a.firstname||"")).includes(q)).slice(0,10):[];
@@ -553,7 +554,7 @@ document.addEventListener("change",e=>{const t=e.target;
   else if(t.id==="svClub"){const st=F.st[F.meet];if(st&&t.value){setClubs(st,[...clubsOf(st),t.value]);if(st.wa){render();waPbLoad(st,selected(st)).catch(()=>{})}else refresh(true)}}});
 document.addEventListener("input",e=>{if(e.target.id!=="svQ")return;F.q=e.target.value;const pos=e.target.selectionStart;render();const i=document.getElementById("svQ");if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}});
 setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!F.meet)return;const st=F.st[F.meet];
-  if(liveNow(st)&&Date.now()-(st.lastOk||0)>=POLL_MS-1000)refresh(false)},5000);
+  if((liveNow(st)||(st&&st.miss&&st.missTry<6))&&Date.now()-(st.lastOk||0)>=POLL_MS-1000)refresh(false)},5000);
 {const c=document.createElement("style");c.textContent=`.svrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--line);cursor:pointer}.card>.svrow:first-child{border-top:0}
 .svrow.open{background:var(--accent-soft)}.svwho{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}.svwho small{flex-basis:100%;color:var(--muted);font-size:12px}
 .svres{text-align:right;font-variant-numeric:tabular-nums}.svres small{display:block;font-size:12px;color:var(--muted)}.svt{font-family:var(--display);font-size:20px;font-weight:600;color:var(--accent)}
