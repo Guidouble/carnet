@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b5c78"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Carnet d'entraîneur</title>
+<title>Carnet d'entraînement</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
 <script src="jszip.min.js"></script>
@@ -45,6 +45,8 @@ body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px
 header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:16px;border-bottom:1px solid var(--line);margin-bottom:16px}
 h1{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:.01em;margin:0;text-wrap:balance}
 h1 small{font-family:var(--body);font-weight:500;font-size:13px;color:var(--muted);margin-left:8px;letter-spacing:0}
+@media (max-width:520px){h1 small{display:block;margin-left:0;margin-top:2px}}
+h1 .hsub{display:block;font-family:var(--body);font-weight:500;font-size:13px;color:var(--muted);letter-spacing:0;margin-top:2px}
 .tabs,.seg{display:inline-flex;background:var(--sunk);border-radius:8px;padding:3px;gap:2px}
 .tabs button,.seg button{font:inherit;font-size:14px;font-weight:500;border:0;background:transparent;color:var(--muted);padding:6px 12px;border-radius:6px;cursor:pointer}
 .tabs button[aria-pressed="true"],.seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -189,7 +191,7 @@ tr.hasnote td{border-bottom:0}
 </style>
 
 <header class="top">
-  <h1>Carnet d'entraîneur <small>Lausanne Aquatique · <span id="hdrGroups">Regio Élite &amp; Regio Espoir</span><span id="appVer"></span></small></h1>
+  <h1>Carnet d'entraînement <small>Lausanne Aquatique</small><span class="hsub"><span id="hdrGroups">Regio Élite &amp; Regio Espoir</span><span id="appVer"></span></span></h1>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <div class="tabs" role="group" aria-label="Vue">
       <button id="tabComp" aria-pressed="true">Compétition</button>
@@ -228,6 +230,25 @@ tr.hasnote td{border-bottom:0}
 <div id="viewComp"><div class="card empty-state"><b>Chargement de la compétition…</b>La feuille de route apparaît dès que la base répond.</div></div>
 <div class="ptip" id="ptip" hidden></div>
 
+<script>
+/* Démarrage surveillé : si l'appli n'a pas ouvert sa base après 12 s (erreur de script, base de l'appareil qui ne répond pas,
+   fichiers de deux versions mélangés), on affiche l'erreur et deux boutons au lieu d'un « Chargement… » sans fin.
+   « Réparer » vide le cache de l'appli et recharge ; il ne touche ni aux données de l'appareil ni à la connexion. */
+window.BOOT={errs:[],ok:false,
+  fail(why){if(BOOT.ok||BOOT.shown)return;BOOT.shown=true;
+    const esc=t=>String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+    const det=[why,...BOOT.errs].filter(Boolean).slice(0,4).map(esc).join("<br>");
+    const html=`<div class="card empty-state"><b>Le démarrage n'a pas abouti</b>${det?`<span style="display:block;font-size:12px;margin:6px 0;word-break:break-word">${det}</span>`:""}
+      <span style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px"><button class="btn" onclick="location.reload()">Recharger</button><button class="btn ghost" onclick="BOOT.repair()">Réparer l'appli</button></span>
+      <span style="display:block;font-size:12px;margin-top:8px">« Réparer » vide le cache de l'appli et la recharge. Tes notes et ta connexion restent sur l'appareil.</span></div>`;
+    for(const id of["viewComp","athBody"]){const v=document.getElementById(id);if(v)v.innerHTML=html}},
+  async repair(){try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}catch(e){}
+    try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+    location.reload()}};
+addEventListener("error",e=>BOOT.errs.push((e.message||"erreur")+(e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":"")));
+addEventListener("unhandledrejection",e=>BOOT.errs.push(String(e.reason&&e.reason.message||e.reason)));
+setTimeout(()=>{if(!BOOT.ok)BOOT.fail("Délai de 12 s dépassé.")},12000);
+</script>
 <script src="store.js"></script>
 <script src="common.js"></script>
 <script src="app.js"></script>

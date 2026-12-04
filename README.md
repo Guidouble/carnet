@@ -1,6 +1,6 @@
-# Carnet d'entraîneur
+# Carnet d'entraînement
 
-Notes de fonctionnement et de mise à jour, par version (v40 : plusieurs entraîneurs ; puis v41 à v44 en fin de fichier).
+Notes de fonctionnement et de mise à jour, par version (v40 : plusieurs entraîneurs ; puis v41 à v46 en fin de fichier).
 
 ## v40 — plusieurs entraîneurs
 
@@ -72,7 +72,15 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 
 - Lien de connexion (`#cfg=`) ouvert sur un appareil déjà connecté avec une autre clé : l'appli demande avant de changer de compte (« Cet appareil est déjà connecté (compte « gj »)… Remplacer la connexion ? »). Avant, le lien de Cylia ouvert sur l'appareil de l'admin le basculait sans prévenir sur le compte de Cylia : plus d'onglet Tests, Compétition vide, notes masquées. Test : `tests/v40.e2e.test.js`. 64 tests, tous verts.
 
-## v43 (corrections après audit)
+## v43
+
+- **Démarrage surveillé** : si l'appli n'a pas ouvert sa base au bout de 12 s, « Chargement de la compétition… » est remplacé par « Le démarrage n'a pas abouti », la cause (erreur de script, base de l'appareil sans réponse, délai dépassé) et deux boutons : **Recharger** et **Réparer l'appli**. Réparer vide le cache de l'appli (service worker et fichiers), puis recharge. Il ne touche ni aux données de l'appareil ni à la connexion.
+- Base de l'appareil (IndexedDB) : l'ouverture est réessayée une fois si elle ne répond pas en 4 s. Safari sur iPhone la laisse parfois sans réponse.
+- Une erreur dans le panneau de synchronisation n'empêche plus l'appli de démarrer.
+- En-tête : « Carnet d'entraînement », « Lausanne Aquatique » en petit à côté (en dessous sur téléphone), puis les groupes et la version sur la ligne suivante. Même nom dans le titre de l'onglet et pour l'appli installée.
+- Test : `tests/boot.e2e.test.js` (cas normal, base sans réponse, fichier en erreur). 68 tests, tous verts.
+
+## v44 (corrections après audit)
 
 - **Saisies de compétition communes** (`meetx` : forfaits, finales, temps saisis) : seules les cases changées partent (`update`, `null` = case retirée). Avant, chaque appareil réécrivait tout le document et effaçait les saisies de l'autre entraîneur faites depuis sa dernière relecture (45 s). `Store` accepte maintenant un `update` sur un document absent de l'appareil (le script fusionnait déjà ainsi).
 - **Changement de compte** (`Store.configure`) : ni envoi ni relecture pendant le changement. Les écritures en attente de l'ancien compte partent d'abord avec l'ancienne clé ; avant, une synchro lancée pendant le `ping` pouvait les ranger chez l'autre entraîneur, et une relecture en cours remettait ses notes sur l'appareil.
@@ -84,13 +92,13 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - Outils communs regroupés dans `common.js` (`isoDay`, `tmo`, `pool`, `heatTxt`) ; `esc` et `fmt` de carnet.js sont `CU.h` et `CU.tf`.
 - Tests : `tests/v40.e2e.test.js` (saisies `meetx` simultanées, changement de compte avec une note en attente ; les deux échouaient avant), `tests/backend.test.js` (ligne abîmée, fusion `meetx`). 68 tests, tous verts.
 
-## v44
+## v45
 
 - **Synchro chez un entraîneur (Cylia)** : plus de bouton ni de panneau, seulement une pastille dans l'en-tête : verte = synchronisé, grise = envoi en cours ou en attente, orange-rouge = hors ligne. Le texte est dans l'info-bulle et pour les lecteurs d'écran. L'admin garde son bouton et son panneau (sauvegarde, lien de connexion).
 - **Compétition** : plus de choix manuel (« + Compétition », « Créer depuis les résultats en direct »). Les compétitions où mes nageurs sont engagés sont créées toutes seules, avec toutes leurs épreuves individuelles : recherche à l'ouverture de l'appli (au plus une fois par heure, au lieu d'une fois par jour) et dès que « Mes nageurs » change. Limite : pays déjà nagés dans les 2 dernières années (et la Suisse), 3 semaines à l'avance. L'admin peut toujours importer un Lenex d'engagements.
 - **Cartes de course** : le mot « Passages vidéo » est retiré ; les cases 15 / 35 / 65 / 85 m restent (masquables dans « Réglages des notes »).
 - Test : `tests/v40.e2e.test.js`, pastille de Cylia sans panneau, plus de choix manuel ni du mot chez personne. 69 tests, tous verts.
 
-## v45
+## v46
 
 - Nouvelle icône (nageur, carnet, chronomètre) : `icon-192.png` et `icon-512.png`, fond bleu nuit jusqu'aux bords et dessin dans la zone sûre des icônes « maskable » (le téléphone découpe lui-même la forme arrondie ou ronde).

@@ -32,7 +32,8 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
   const tab=async(page,id)=>{await page.click("#"+id);await page.waitForTimeout(250)};
   /* Ce que l'entraîneur voit : en-tête, onglets, liste, trois fiches, Tests, Compétition, Suivi. */
   async function snap(page){const o={};
-    o.header=(await page.textContent("header h1 small")).replace(/ · v\d+$/,"");
+    /* v43 : « Lausanne Aquatique » en petit, groupes et version sur la ligne du dessous ; on compare le même contenu qu'en v39. */
+    o.header=(await page.evaluate(()=>{const s=document.querySelector("header h1 small").textContent,b=document.querySelector("header h1 .hsub");return b?s+" · "+b.textContent:s})).replace(/ · v\d+$/,"");
     o.tabs=await page.evaluate(()=>[...document.querySelectorAll(".tabs button")].filter(b=>!b.hidden).map(b=>b.textContent));
     o.importBtn=await page.isVisible("#importBtn");
     await tab(page,"tabAth");o.side=await page.innerText("#side");
@@ -102,7 +103,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await B.check('#minePanel [data-mg="Futura"]');await B.check('#minePanel [data-mg="Kids 10"]');await synced(B);
       assert.equal(await sideCount(B),46);
       assert.deepEqual(await B.evaluate(()=>[...document.querySelectorAll("#side .grp")].map(x=>x.textContent)),["Futura","Kids 10"]);
-      assert.equal((await B.textContent("header h1 small")).replace(/ · v\d+$/,""),"Lausanne Aquatique · Futura & Kids 10");
+      assert.equal((await B.textContent("header h1 .hsub")).replace(/ · v\d+$/,""),"Futura & Kids 10");
       assert.ok(rows("follow").some(r=>r.id==="cylia__mine"));
       await B.fill("#mineQ","dub");await B.waitForTimeout(200);await shot(B,"2-collegue-groupes-choisis");
       await B.fill("#mineQ","");await B.click("#mineClose");
