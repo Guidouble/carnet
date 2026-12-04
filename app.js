@@ -4,7 +4,7 @@
    Ce fichier est chargé avant le code du carnet ; ses fonctions ne sont appelées qu'une fois le carnet prêt. */
 "use strict";
 (function(){
-const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls}=CU;
+const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt:heatLabel}=CU;
 {const v=document.getElementById("appVer");if(v)v.textContent=" · v"+CU.VERSION}
 const POLL_MS=30000;
 const SR_GENDER={"1":"M","2":"F","3":"X"};
@@ -19,8 +19,8 @@ const qualTxt=q=>q==="R"?"Réserve":q?"Finale "+q:"";
 const fmtRt=v=>String(v||"").trim().replace(",",".").replace(/^\+/,"");
 const gp=(d)=>d==null||Number.isNaN(d)?'<span class="muted">—</span>':`<span class="dlt" style="color:${d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)"}">${d<0?"−":d>0?"+":"±"}${tf(Math.abs(d))}</span>`;
 /* no-cache : le navigateur revalide avec ETag / Last-Modified. Toujours frais, mais un fichier inchangé ne se retélécharge pas. */
-async function getJ(p){const r=await fetch(API+p,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
-async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
+/* Délai maximal de 20 s : une requête sans réponse (wifi de piscine) laissait L.busy vrai et figeait le direct jusqu'au redémarrage. */
+async function getJ(p){const r=await fetch(API+p,{cache:"no-cache",signal:tmo(20000)});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
 
 /* ================= LIVE ================= */
 const L={links:ls.get("cl-links",{}),sr:{},meetList:null,meetListAt:0,editing:null,picker:false,pickNation:"SUI",busy:false};
@@ -83,7 +83,7 @@ async function refresh(m,force){
     }
     st.lastOk=Date.now();st.err=null;saveSr(st);
   }catch(e){st.err="hors ligne";st.changed=true}
-  L.busy=false;
+  finally{L.busy=false}
 }
 /* Nouveaux résultats de mes nageurs : vibration du téléphone et badge « Nouveau » pendant 15 min. */
 const FRESH_MS=15*60000;
@@ -105,7 +105,7 @@ function detectNew(st){
 function isFreshKey(st,k){const t=st&&st.fresh&&st.fresh[k];return!!t&&Date.now()-t<FRESH_MS}
 function isFresh(m,e,a){const id=L.links[m.id],st=id&&L.sr[id];if(!st||!st.main)return false;const sa=st.byKey[a];if(!sa)return false;const se=srEventFor(st,e),f=st.ath[sa.id],r=se&&f&&(f.results||[]).find(x=>String(x.eventid)===String(se.id));return!!r&&isFreshKey(st,resKey(sa.id,r))}
 const NEW_PILL='<span class="pill" style="background:var(--lane);color:#fff;font-size:10px;padding:1px 7px;margin-left:6px">Nouveau</span>';
-function todayIso(){const t=new Date();return`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`}
+const todayIso=()=>CU.isoDay(new Date());
 /* Actualisation automatique seulement pendant la compétition : jour de compétition,
    d'une heure avant la première épreuve du jour à deux heures après la dernière. Sinon : bouton Actualiser. */
 function inWindow(st){
@@ -125,8 +125,6 @@ function heatOf(st,eid,aid,code){const H=st.heats[String(eid)];if(!H||!H.heats)r
   const ht=hs.find(x=>(x.entries||[]).some(y=>String(y.athleteid)===String(aid)))||hs.find(x=>String((x.heatinfo&&x.heatinfo.code)||x.code)===String(code));
   const maxN=Math.max(0,...hs.map(x=>+((x.heatinfo&&x.heatinfo.code)||x.code)||0));
   return{total:Math.max(hs.length,maxN)||null,time:ht?((ht.heatinfo&&ht.heatinfo.time)||ht.time||""):"",code:ht?((ht.heatinfo&&ht.heatinfo.code)||ht.code):null,lane:ht?((ht.entries||[]).find(y=>String(y.athleteid)===String(aid))||{}).lane:null}}
-/* « Série 4/9 » ; en finale, les séries s'appellent A, B, C : « Finale A ». */
-function heatLabel(code,total){if(code==null||code==="")return"";return/^\d+$/.test(String(code))?`Série ${code}${total?"/"+total:""}`:`Finale ${code}`}
 /* Résultat direct d'un nageur du carnet (clé a) sur une épreuve du carnet. */
 function result(m,e,a){
   const id=L.links[m.id],st=id&&L.sr[id];if(!st||!st.main)return null;
@@ -418,6 +416,9 @@ async function createFromLive(id,opt){opt=opt||{};
     const evs=Object.values(events);
     const sessions=dates.filter(d=>evs.some(e=>e.date===d)).map(d=>({n:sessN(d),date:d,warm:"",time:evs.filter(e=>e.date===d).map(e=>e.time).filter(Boolean).sort()[0]||"",c:course}));
     const info={key:st.main.startdate+"-"+sl(st.main.city),name:st.main.name,city:st.main.city,course,start:st.main.startdate,end:st.main.enddate||st.main.startdate};
+    /* Feuille commune : relire le Sheet juste avant, pour garder les engagés que l'autre appareil vient d'écrire.
+       shortcut: réduit la fenêtre de 45 s à quelques secondes sans la fermer ; une fusion côté script le ferait, inutile à deux entraîneurs. */
+    if(typeof Store!=="undefined"&&Store.config())await Store.syncNow();
     const ex=C.meets.find(x=>x.id===info.key);
     if(opt.silent){if(ex&&!opt.update)return;if(ex&&ex.source&&!String(ex.source).startsWith("live:"))return}
     else if(ex&&!confirm("Une feuille de route existe déjà pour cette compétition. La remplacer ? Les notes sont conservées."))return msg("");

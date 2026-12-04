@@ -11,9 +11,9 @@ try{const v=JSON.parse(localStorage.getItem("ct-ui")||"{}");Object.assign(S,{cou
 function saveUi(){try{localStorage.setItem("ct-ui",JSON.stringify({course:S.course,period:S.period,sort:S.sort,sel:S.sel}))}catch(e){}}
 
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=CU.h;
 const slug=s=>(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-function fmt(cs){if(cs==null)return"—";const m=Math.floor(cs/6000),s=(cs%6000)/100;return m?`${m}:${s.toFixed(2).padStart(5,"0")}`:s.toFixed(2)}
+const fmt=CU.tf;
 function fmtDate(d){if(!d)return"";const[y,m,dd]=d.split("-");return`${dd}.${m}.${y}`}
 const evName=(d,s)=>`${d} ${STROKES[s]||s}`;
 const evKey=r=>r.d+"-"+r.s;
@@ -616,7 +616,7 @@ const LEG_MEDLEY=["BACK","BREAST","FLY","FREE"];
 const C={meets:[],notes:{},x:{},pick:null,mode:"day",day:null,ath:null,confirmDel:false};
 try{const v=JSON.parse(localStorage.getItem("ct-comp")||"{}");Object.assign(C,{mode:v.mode||"day",ath:v.ath||null})}catch(e){}
 function saveC(){try{localStorage.setItem("ct-comp",JSON.stringify({mode:C.mode,ath:C.ath}))}catch(e){}}
-function isoToday(){const t=new Date();return`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`}
+const isoToday=()=>CU.isoDay(new Date());
 function addDays(d,n){const t=new Date(d+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
 const dayLong=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-CH",{weekday:"long",day:"numeric",month:"long"});
 const dayShort=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-CH",{weekday:"short",day:"2-digit",month:"2-digit"});
@@ -632,9 +632,15 @@ const nidInd=(a,e)=>`${a}__${e.date}__${e.d}-${e.s}${e.r==="FIN"?"-FIN":""}`;
 /* Collection "meetx" : saisies faites pendant la compétition, à part de la feuille de route pour survivre à un réimport.
    { dns:{<id course>:1}, fin:{<id course qualificative>:{date}}, t:{<id course>:centièmes} } — id = celui des notes. */
 const X=k=>C.x[k]||{dns:{},fin:{},t:{}};
+const xLive=o=>Object.fromEntries(Object.entries(o||{}).filter(([,v])=>v!=null));
 const xQ={};
+/* Document commun aux entraîneurs : seules les cases changées partent (update, null = case retirée), sinon l'écriture d'un appareil
+   effacerait les saisies que l'autre a faites depuis sa dernière relecture. */
 function writeX(k,mut){const cur=X(k),nx={dns:{...cur.dns},fin:{...cur.fin},t:{...cur.t}};mut(nx);C.x[k]=nx;
-  xQ[k]=(xQ[k]||Promise.resolve()).then(()=>S.db.collection("meetx").doc(k).set(nx)).then(()=>setCStatus("Enregistré"),err=>setCStatus("Non enregistré ("+(err.code||"erreur")+"). Réessaie.",true))}
+  const ch={};for(const s of["dns","fin","t"])for(const id of new Set([...Object.keys(cur[s]),...Object.keys(nx[s])]))
+    if(JSON.stringify(cur[s][id])!==JSON.stringify(nx[s][id]))(ch[s]=ch[s]||{})[id]=nx[s][id]??null;
+  if(!Object.keys(ch).length)return;
+  xQ[k]=(xQ[k]||Promise.resolve()).then(()=>S.db.collection("meetx").doc(k).update(ch)).then(()=>setCStatus("Enregistré"),err=>setCStatus("Non enregistré ("+(err.code||"erreur")+"). Réessaie.",true))}
 const nidRel=(a,e)=>`${a}__${e.date}__R${e.n||e.id}`;
 
 /* Feuille de route commune aux entraîneurs : chacun n'y voit que ses nageurs. Un nageur absent du carnet (Lenex du club) reste affiché comme avant ;
@@ -969,7 +975,7 @@ function firstRun(){if(mineAsked||isAdmin()||S.mine||!S.db)return;const st=Store
     const typing=document.activeElement&&document.activeElement.classList?.contains("tin");
     if(S.view==="tests"&&!typing)renderTests()},e=>console.warn(e));
   db.collection("pb").onSnapshot(s=>{S.pb={};s.docs.forEach(d=>S.pb[d.id]=d.data());if(gotA&&gotS)render()},e=>console.warn(e));
-  db.collection("meetx").onSnapshot(s=>{const n={};s.docs.forEach(d=>{const v=d.data();n[d.id]={dns:v.dns||{},fin:v.fin||{},t:v.t||{}}});C.x=n;
+  db.collection("meetx").onSnapshot(s=>{const n={};s.docs.forEach(d=>{const v=d.data();n[d.id]={dns:xLive(v.dns),fin:xLive(v.fin),t:xLive(v.t)}});C.x=n;
     if(S.view==="comp"&&!typingNote()&&!document.activeElement?.classList?.contains("rt"))renderComp()},e=>console.warn(e));
   db.collection("meets").onSnapshot(s=>{C.meets=s.docs.map(d=>({id:d.id,...d.data()})).filter(m=>m.info&&Array.isArray(m.events)&&Array.isArray(m.entries));
     if(S.view==="comp"&&!typingNote())renderComp()},e=>console.warn(e));

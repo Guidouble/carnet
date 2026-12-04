@@ -69,7 +69,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.waitForFunction(()=>Store.status().pending===1);
       const before={notes:await local(A,"notes"),follow:await local(A,"follow"),athletes:await local(A,"athletes"),tests:await local(A,"tests")};
       srv.root=ROOT;net.gasDown=false;await A.reload();
-      await A.waitForFunction(()=>CU.VERSION===42&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
+      await A.waitForFunction(v=>CU.VERSION===v&&document.querySelectorAll("#side .sw").length===28,require("../common.js").VERSION,{timeout:20000});await synced(A);
       assert.ok(rows("notes").some(r=>r.id==="gj__note-v39-en-attente"),"écriture en attente envoyée chez l'admin");
       assert.deepEqual(await local(A,"notes"),before.notes);assert.deepEqual(await local(A,"athletes"),before.athletes);assert.deepEqual(await local(A,"tests"),before.tests);
       assert.deepEqual(await local(A,"follow"),[...new Set([...before.follow,"mine"])].sort());
@@ -179,5 +179,27 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(800);await synced(A);
       await A.evaluate(()=>LIVE.autoScan(true));await A.waitForTimeout(500);await synced(A);assert.deepEqual(ent(),[F.admin[5],F.club[5]].sort());
       net.live=null});
+
+    await t.test("saisies de compétition (meetx, document commun) faites en même temps sur les deux appareils : aucune n'efface l'autre",async()=>{
+      const k="meetx-commun",doc=()=>{const r=rows("meetx").find(x=>x.id===k);return r?JSON.parse(r.json):null};
+      await A.evaluate(k=>writeX(k,x=>{x.t["a-100"]=3012}),k);await A.waitForTimeout(800);await synced(A);
+      /* B n'a pas relu : sa copie ne connaît pas le temps de A. */
+      assert.equal(await B.evaluate(k=>!!C.x[k],k),false);
+      await B.evaluate(k=>writeX(k,x=>{x.dns["b-50"]=1}),k);await B.waitForTimeout(800);await synced(B);
+      assert.deepEqual(doc(),{t:{"a-100":3012},dns:{"b-50":1}});
+      await A.evaluate(k=>writeX(k,x=>{delete x.t["a-100"]}),k);await A.waitForTimeout(800);await synced(A);
+      await A.evaluate(()=>Store.syncNow());await A.waitForTimeout(800);
+      assert.deepEqual(await A.evaluate(k=>C.x[k],k),{dns:{"b-50":1},fin:{},t:{}});
+      assert.deepEqual([A.errs,B.errs],[[],[]])});
+
+    await t.test("changement de compte avec une note en attente : envoyée avec l'ancienne clé, jamais rangée chez l'autre",async()=>{
+      net.gasDown=true;await A.evaluate(()=>S.db.collection("notes").doc("note-en-attente").set({a:"x",text:"pas encore envoyée"}));await A.waitForTimeout(600);
+      assert.equal(await A.evaluate(()=>Store.status().pending),1);net.gasDown=false;
+      /* Une synchro demandée pendant le changement (minuterie, retour sur l'appli) ne doit rien envoyer avec la nouvelle clé. */
+      await A.evaluate(([u,k])=>{const p=Store.configure(u,k);Store.syncNow();return p},[URL_GAS,K.coach]);await A.waitForTimeout(500);
+      assert.ok(rows("notes").some(r=>r.id==="gj__note-en-attente"),"note envoyée chez l'admin");
+      assert.ok(!rows("notes").some(r=>r.id==="cylia__note-en-attente"),"note rangée chez la collègue");
+      assert.deepEqual(await A.evaluate(()=>[Store.profile().coach,Store.status().pending]),["cylia",0]);
+      assert.ok(!(await local(A,"notes")).includes("note-en-attente"));assert.deepEqual(A.errs,[])});
   }finally{await browser.close();server.close();fs.rmSync(v39dir,{recursive:true,force:true})}
 });

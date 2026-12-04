@@ -76,3 +76,12 @@ test("appli v39 (clé admin) avant et après la migration : mêmes documents, m�
   const before=strip(pull(g,K.admin).filter(d=>!(d.c==="follow"&&d.id==="mine")));
   g.migrate();const after=strip(pull(g,K.admin).filter(d=>!(d.c==="follow"&&d.id==="mine")));
   assert.deepStrictEqual(after,before)});
+test("pull : une ligne au JSON abîmé (modifiée à la main) est sautée, les autres arrivent",()=>{const g=v39Sheet();
+  g.sheet().rows.push(["athletes","z-abime",String(Date.now()),"","{pas du json"]);
+  const r=g.get({k:K.admin,a:"pull",since:"0"});assert.strictEqual(r.ok,true);
+  assert.ok(ids(r.docs,"athletes").includes("a-elite"));assert.ok(!ids(r.docs,"athletes").includes("z-abime"))});
+test("update meetx de deux entraîneurs : les cases se fusionnent, null retire une case",()=>{const g=fakeGas(K);
+  g.post({k:K.admin,ops:[{op:"update",c:"meetx",id:"m",data:{t:{a:3012}}}]});
+  g.post({k:K.coach,ops:[{op:"update",c:"meetx",id:"m",data:{dns:{b:1}}}]});
+  g.post({k:K.admin,ops:[{op:"update",c:"meetx",id:"m",data:{t:{a:null}}}]});
+  assert.deepStrictEqual(pull(g,K.coach).find(d=>d.c==="meetx").data,{t:{a:null},dns:{b:1}})});

@@ -67,3 +67,15 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v42
 
 - Lien de connexion (`#cfg=`) ouvert sur un appareil déjà connecté avec une autre clé : l'appli demande avant de changer de compte (« Cet appareil est déjà connecté (compte « gj »)… Remplacer la connexion ? »). Avant, le lien de Cylia ouvert sur l'appareil de l'admin le basculait sans prévenir sur le compte de Cylia : plus d'onglet Tests, Compétition vide, notes masquées. Test : `tests/v40.e2e.test.js`. 64 tests, tous verts.
+
+## v43 (corrections après audit)
+
+- **Saisies de compétition communes** (`meetx` : forfaits, finales, temps saisis) : seules les cases changées partent (`update`, `null` = case retirée). Avant, chaque appareil réécrivait tout le document et effaçait les saisies de l'autre entraîneur faites depuis sa dernière relecture (45 s). `Store` accepte maintenant un `update` sur un document absent de l'appareil (le script fusionnait déjà ainsi).
+- **Changement de compte** (`Store.configure`) : ni envoi ni relecture pendant le changement. Les écritures en attente de l'ancien compte partent d'abord avec l'ancienne clé ; avant, une synchro lancée pendant le `ping` pouvait les ranger chez l'autre entraîneur, et une relecture en cours remettait ses notes sur l'appareil.
+- **Direct de l'onglet Compétition** : délai maximal de 20 s par requête et `L.busy` remis à faux dans un `finally`. Une requête sans réponse figeait le direct jusqu'au redémarrage.
+- **Relecture** : reprend 6 min en arrière au lieu de 15 s. Les lignes d'un gros lot (import Lenex, restauration), visibles seulement à la fin de l'exécution du script, ne sont plus sautées.
+- **Feuille de route depuis le direct** : relecture du Sheet juste avant de garder les engagés de l'autre entraîneur.
+- **JSZip** servi par l'appli (`jszip.min.js`, paquet npm officiel 3.10.1) au lieu du CDN : plus de code tiers qui pourrait lire la clé, et l'import Lenex marche hors ligne.
+- **Script** : une ligne au JSON abîmé est sautée au lieu de bloquer la relecture de tous les appareils. **À recoller dans Apps Script et redéployer (nouvelle version).**
+- Outils communs regroupés dans `common.js` (`isoDay`, `tmo`, `pool`, `heatTxt`) ; `esc` et `fmt` de carnet.js sont `CU.h` et `CU.tf`.
+- Tests : `tests/v40.e2e.test.js` (saisies `meetx` simultanées, changement de compte avec une note en attente ; les deux échouaient avant), `tests/backend.test.js` (ligne abîmée, fusion `meetx`). 68 tests, tous verts.
