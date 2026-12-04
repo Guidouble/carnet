@@ -4,28 +4,20 @@
    Ce fichier est chargé avant le code du carnet ; ses fonctions ne sont appelées qu'une fois le carnet prêt. */
 "use strict";
 (function(){
-const API="https://live.swimrankings.net";
+const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls}=CU;
+{const v=document.getElementById("appVer");if(v)v.textContent=" · v"+CU.VERSION}
 const POLL_MS=30000;
-const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 const SR_GENDER={"1":"M","2":"F","3":"X"};
 /* Codes de tour Splash observés sur 5 compétitions : 8 et 9 = finales, 2 et 99 = séries du matin, 3 à 7 = demi-finales (supposé). */
 const srRound=e=>{const r=String(e.round||"");return r==="8"||r==="9"?"FIN":/^[3-7]$/.test(r)?"SEM":r==="2"||r==="99"?"PRE":"TIM"};
 /* Statut d'un résultat non classé. Vu sur 5 compétitions (nov. 2026) : 2 et 7 portent un motif de disqualification et, le plus souvent, un temps ;
    4 = abandon (motif 113) ; 1 = temps sans classement (hors concours, supposé) ; 3, 6 et 12 = sans temps ni motif (forfait, supposé). */
 const RSTAT={"1":"Hors concours","2":"Disqualifié","3":"Forfait","4":"Abandon","6":"Forfait","7":"Disqualifié","12":"Forfait"};
-const isDq=s=>{s=String(s||"");return s==="2"||s==="7"};
 /* Code de qualification à la fin des séries : A, B, C… = finale, R = réserve. */
 const qualOf=q=>/^[A-HR]$/.test(q||"")?q:"";
 const qualTxt=q=>q==="R"?"Réserve":q?"Finale "+q:"";
 const fmtRt=v=>String(v||"").trim().replace(",",".").replace(/^\+/,"");
-const h=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const sl=s=>(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-function cs(s){if(s==null)return null;s=String(s).trim().split(/\s+/)[0].replace(",",".");if(!s||/^NT$/i.test(s))return null;
-  const m=s.match(/^(?:(\d+):)?(\d{1,2})\.(\d{1,2})$/);return m?(+(m[1]||0)*60+ +m[2])*100+ +m[3].padEnd(2,"0"):null}
-const tf=c=>{if(c==null)return"—";const m=Math.floor(c/6000),s=(c%6000)/100;return m?`${m}:${s.toFixed(2).padStart(5,"0")}`:s.toFixed(2)};
 const gp=(d)=>d==null||Number.isNaN(d)?'<span class="muted">—</span>':`<span class="dlt" style="color:${d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)"}">${d<0?"−":d>0?"+":"±"}${tf(Math.abs(d))}</span>`;
-const arr=x=>Array.isArray(x)?x:Object.values(x||{}).filter(v=>v&&typeof v==="object"&&v.id!=null);
-const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 /* no-cache : le navigateur revalide avec ETag / Last-Modified. Toujours frais, mais un fichier inchangé ne se retélécharge pas. */
 async function getJ(p){const r=await fetch(API+p,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
 async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}

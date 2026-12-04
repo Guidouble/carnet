@@ -1,0 +1,51 @@
+/* Carnet d'entraîneur — outils partagés par app.js (Compétition) et suivi.js (Suivi), et calculs purs testés (tests/, `node --test`).
+   Une seule copie de chaque outil : une correction ici vaut pour les deux onglets.
+   Chargé avant app.js et suivi.js ; expose window.CU (et module.exports sous Node pour les tests). */
+"use strict";
+(function(root){
+/* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
+const VERSION=31;
+const API="https://live.swimrankings.net";
+const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
+/* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
+const isDq=s=>{s=String(s||"");return s==="2"||s==="7"};
+const h=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sl=s=>(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+/* Temps texte ("1:02.35", "59,1", "28.40 PB") → centièmes ; "NT" ou format inconnu → null. */
+function cs(s){if(s==null)return null;s=String(s).trim().split(/\s+/)[0].replace(",",".");if(!s||/^NT$/i.test(s))return null;
+  const m=s.match(/^(?:(\d+):)?(\d{1,2})\.(\d{1,2})$/);return m?(+(m[1]||0)*60+ +m[2])*100+ +m[3].padEnd(2,"0"):null}
+/* Centièmes → "1:02.35" / "59.10". */
+const tf=c=>{if(c==null)return"—";const m=Math.floor(c/6000),s=(c%6000)/100;return m?`${m}:${s.toFixed(2).padStart(5,"0")}`:s.toFixed(2)};
+const arr=x=>Array.isArray(x)?x:Object.values(x||{}).filter(v=>v&&typeof v==="object"&&v.id!=null);
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k)||"null")??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- calculs du Suivi ---------- */
+/* Codes de tour : 8 et 9 = finales, 3 à 7 = demi-finales, 2 et 99 = séries ; autre = épreuve classée au temps. */
+const roundOf=x=>{const r=String(x.round||"");return r==="8"||r==="9"?"finale":/^[3-7]$/.test(r)?"demi-finale":r==="2"||r==="99"?"séries":""};
+const RND={"séries":0,"demi-finale":1,"finale":2};
+const hhmm=t=>/^\d{1,2}:\d\d/.test(t||"")?t.padStart(5,"0"):"";
+/* L'épreuve p a-t-elle eu lieu avant q ? Date, puis heure, puis ordre des tours (séries < demi < finale). */
+function evBefore(p,q){const dp=p.date||"",dq=q.date||"";if(dp!==dq)return dp<dq;const tp=hhmm(p.time),tq=hhmm(q.time);if(tp&&tq&&tp!==tq)return tp<tq;
+  return(RND[roundOf(p)]??1)<(RND[roundOf(q)]??1)}
+/* Meilleur temps nagé plus tôt dans la même compétition (tour précédent, ou autre épreuve même distance et nage), hors disqualifiés et non classés.
+   Le PB d'une course est le PB au moment de cette course : une demi-finale plus lente que la série n'est pas un PB. */
+function meetBest(st,a,x,eid){const f=st.ath[a.id];let b=null;if(!f)return b;
+  for(const r of f.results||[]){const y=st.events[r.eventid];if(!y||y.isrelay||String(r.eventid)===String(eid))continue;
+    if(String(y.distance)!==String(x.distance)||String(y.stroke)!==String(x.stroke)||!evBefore(y,x))continue;
+    const t=cs(r.swimtime);if(t==null||isDq(r.status)||!(+r.place>0))continue;if(b==null||t<b)b=t}
+  return b}
+/* Faut-il l'étiquette PB ? Avec un PB de référence : temps strictement meilleur. Sans référence : on suit le drapeau de la source. */
+const isPbSwim=(t,pb,dq,flagPB)=>!dq&&t!=null&&(pb!=null?t<pb:!!flagPB);
+
+/* Bassin d'un résultat de l'historique World Aquatics : d'après le nom de la compétition, sinon d'après les points
+   (barème BASE de la saison : à 0,5 % près pour un bassin, à plus de 1 % pour l'autre). "" si indécidable. */
+const WA_SK=[["Medley","MEDLEY"],["Freestyle","FREE"],["Backstroke","BACK"],["Breaststroke","BREAST"],["Butterfly","FLY"]];
+function waCourse(x,BASE){const s0=(x.CompetitionName||x.c||"")+" "+(x.CompetitionType||x.ct||"");
+  if(/\(25m\)|short course|kurzbahn|\b25m\b/i.test(s0))return"SCM";if(/\(50m\)|long course|langbahn|\b50m\b/i.test(s0))return"LCM";
+  const n=x.DisciplineName||x.d||"",d=+((n.match(/(\d+)m/)||[])[1]||0),k=(WA_SK.find(([w])=>n.includes(w))||[])[1],g=/Women/.test(n)?"F":"M",t=cs(x.Time||x.t),pts=+(x.Points||x.p||0);
+  if(!d||!k||!t||!pts||!BASE)return"";const B=t*Math.cbrt(pts/1000),e=c=>{const b=BASE[`${c}|${g}|${d}|${k}`];return b?Math.abs(B-b)/b:9},a=e("SCM"),l=e("LCM");
+  return a<0.005&&l>0.01?"SCM":l<0.005&&a>0.01?"LCM":""}
+
+const CU={VERSION,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse};
+root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
+})(typeof window!=="undefined"?window:globalThis);
