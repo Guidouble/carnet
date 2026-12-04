@@ -79,3 +79,10 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - **Script** : une ligne au JSON abîmé est sautée au lieu de bloquer la relecture de tous les appareils. **À recoller dans Apps Script et redéployer (nouvelle version).**
 - Outils communs regroupés dans `common.js` (`isoDay`, `tmo`, `pool`, `heatTxt`) ; `esc` et `fmt` de carnet.js sont `CU.h` et `CU.tf`.
 - Tests : `tests/v40.e2e.test.js` (saisies `meetx` simultanées, changement de compte avec une note en attente ; les deux échouaient avant), `tests/backend.test.js` (ligne abîmée, fusion `meetx`). 68 tests, tous verts.
+
+## v44
+
+- **Synchro chez un entraîneur (Cylia)** : plus de bouton ni de panneau, seulement une pastille dans l'en-tête : verte = synchronisé, grise = envoi en cours ou en attente, orange-rouge = hors ligne. Le texte est dans l'info-bulle et pour les lecteurs d'écran. L'admin garde son bouton et son panneau (sauvegarde, lien de connexion).
+- **Compétition** : plus de choix manuel (« + Compétition », « Créer depuis les résultats en direct »). Les compétitions où mes nageurs sont engagés sont créées toutes seules, avec toutes leurs épreuves individuelles : recherche à l'ouverture de l'appli (au plus une fois par heure, au lieu d'une fois par jour) et dès que « Mes nageurs » change. Limite : pays déjà nagés dans les 2 dernières années (et la Suisse), 3 semaines à l'avance. L'admin peut toujours importer un Lenex d'engagements.
+- **Cartes de course** : le mot « Passages vidéo » est retiré ; les cases 15 / 35 / 65 / 85 m restent (masquables dans « Réglages des notes »).
+- Test : `tests/v40.e2e.test.js`, pastille de Cylia sans panneau, plus de choix manuel ni du mot chez personne. 69 tests, tous verts.

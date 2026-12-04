@@ -727,7 +727,7 @@ function svRes(id,meta,ctx){const n=C.notes[id]||{},sv=n.sv||{};if(!SVM(meta.d).
     return`<tr><td>${SVL[x.k]} <span class="muted">${x.a}–${x.b}</span>${x.sub?`<div class="pc" style="text-align:left">entrée ${fmt(x.sub[0])} · sortie ${fmt(x.sub[1])}${p&&p.sub?` <span class="muted">(${fmt(p.sub[0])} · ${fmt(p.sub[1])})</span>`:""}</div>`:""}</td>
     <td class="r">${x.t!=null?fmt(x.t):"—"}</td><td class="r">${x.t?((x.b-x.a)/(x.t/100)).toFixed(2):""}</td>${pv?`<td class="r">${x.t!=null&&p&&p.t!=null?dSpan(x.t-p.t,true):""}</td>`:""}</tr>`}).join("")}</tbody></table>`}
 function svBlock(id,meta,ctx){if(!ctx||meta.relay||!SVM(meta.d).length)return"";const sv=(C.notes[id]||{}).sv||{};
-  return`<div class="svb" data-ctx="${esc(JSON.stringify(ctx))}"><div class="svrow"><span class="muted">Passages vidéo</span>${SVM(meta.d).map(x=>`<label>${x}<input class="tin svin" data-m="${x}" inputmode="decimal" autocomplete="off" placeholder="ss.cc" value="${sv[x]?fmt(sv[x]):""}" aria-label="Temps au ${x} m"></label>`).join("")}</div><div class="svres">${svRes(id,meta,ctx)}</div></div>`}
+  return`<div class="svb" data-ctx="${esc(JSON.stringify(ctx))}"><div class="svrow">${SVM(meta.d).map(x=>`<label>${x}<input class="tin svin" data-m="${x}" inputmode="decimal" autocomplete="off" placeholder="ss.cc" value="${sv[x]?fmt(sv[x]):""}" aria-label="Temps au ${x} m"></label>`).join("")}</div><div class="svres">${svRes(id,meta,ctx)}</div></div>`}
 function noteBox(id,meta,svctx){
   const n=C.notes[id]||{},t=n.tags||{};
   return`<div class="nbox" data-nid="${esc(id)}" data-meta="${esc(JSON.stringify(meta))}"><div class="tags" role="group" aria-label="Exécution">${tagsFor(meta.d,meta.s).filter(([k])=>shows(k)).map(([k,l])=>{const v=t[k]||0;
@@ -775,7 +775,7 @@ function renderComp(){
   const act=shownMeets(),ms=act;
   let m=act.find(x=>x.id===C.pick)||[...act].sort((a,b)=>a.info.start.localeCompare(b.info.start))[0]||null;
   const sel=ms.length?`<span><label class="l" for="cMeet">Compétition</label><select id="cMeet" class="tsel">${act.length?"":`<option value=""${m?"":" selected"}>Aucune en cours</option>`}${act.map(x=>`<option value="${esc(x.id)}"${m&&m.id===x.id?" selected":""}>${esc(x.info.name)} · ${fmtDate(x.info.start)}</option>`).join("")}</select></span>`:"";
-  if(!m){v.innerHTML=`${sel?`<div class="ctl">${sel}</div>`:""}<div class="card empty-state"><b>Aucune compétition en cours</b>Les prochaines compétitions de tes nageurs apparaissent ici toutes seules.${LIVE.pickerHtml()}</div>`;return}
+  if(!m){v.innerHTML=`${sel?`<div class="ctl">${sel}</div>`:""}<div class="card empty-state"><b>Aucune compétition en cours</b>Les prochaines compétitions de tes nageurs apparaissent ici toutes seules.</div>`;return}
   const evs={};for(const e of m.events)evs[e.id]=e;
   const keys=myKeys(),ents=m.entries.filter(x=>evs[x.ev]&&entryMine(x,keys)),ind=ents.filter(x=>!x.relay),rel=ents.filter(x=>x.relay);
   const people={};for(const x of ind)people[x.a]=x;for(const r of rel)for(const l of r.legs)if(l.a&&!people[l.a])people[l.a]=l;
@@ -910,7 +910,7 @@ function mineDoc(){const keys=myKeys();
   return S.mine?{groupes:[...(S.mine.groupes||[])],plus:[...(S.mine.plus||[])],moins:[...(S.mine.moins||[])]}
     :{groupes:isAdmin()?[ELITE,ESPOIR].filter(g=>[...keys].some(k=>grpOf(S.athletes[k])===g)):[],plus:isAdmin()?[...keys].filter(k=>![ELITE,ESPOIR].includes(grpOf(S.athletes[k]))):[],moins:isAdmin()?Object.keys(S.athletes).filter(k=>!keys.has(k)&&[ELITE,ESPOIR].includes(grpOf(S.athletes[k]))):[]}}
 function saveMine(d){d.plus=[...new Set(d.plus)].filter(k=>S.athletes[k]);d.moins=[...new Set(d.moins)].filter(k=>S.athletes[k]);
-  S.mine=d;if(S.db)S.db.collection("follow").doc("mine").set(d).catch(()=>{});applyProfile();render();renderMine()}
+  S.mine=d;if(S.db)S.db.collection("follow").doc("mine").set(d).catch(()=>{});applyProfile();render();renderMine();LIVE.autoScan(true)}
 function renderMine(){const p=$("minePanel");if(p.hidden)return;
   const d=mineDoc(),keys=myKeys(),cnt={};for(const a of Object.values(S.athletes))cnt[grpOf(a)]=(cnt[grpOf(a)]||0)+1;
   const names=Object.keys(cnt).sort((x,y)=>{const o=g=>g===ELITE?0:g===ESPOIR?1:g==="Autres"?3:2;return o(x)-o(y)||x.localeCompare(y,"fr")});
@@ -960,7 +960,7 @@ function firstRun(){if(mineAsked||isAdmin()||S.mine||!S.db)return;const st=Store
   db.collection("follow").onSnapshot(s=>{const pd=s.docs.find(x=>x.id==="prefs"),pv=pd?pd.data():null;
     if(JSON.stringify(pv)!==JSON.stringify(S.prefs)){S.prefs=pv;if(S.view==="comp"&&!typingNote())renderComp();renderPrefs()}
     const d=s.docs.find(x=>x.id==="mine"),v=d?d.data():null;
-    if(JSON.stringify(v)===JSON.stringify(S.mine))return;S.mine=v;applyProfile();if(gotA&&gotS)render();renderMine()},e=>console.warn(e));
+    if(JSON.stringify(v)===JSON.stringify(S.mine))return;S.mine=v;applyProfile();if(gotA&&gotS)render();renderMine();LIVE.autoScan()},e=>console.warn(e));
   db.collection("athletes").onSnapshot(s=>{S.athletes={};s.docs.forEach(d=>S.athletes[d.id]=d.data());gotA=true;if(gotS)render();renderMine()},e=>console.warn(e));
   /* Deux formes coexistent : un document par nageur et par compétition (imports Lenex),
      et un document d'historique par nageur (hist__…, chargé depuis swimdata) qui regroupe ses compétitions.

@@ -23,7 +23,7 @@ const gp=(d)=>d==null||Number.isNaN(d)?'<span class="muted">—</span>':`<span c
 async function getJ(p){const r=await fetch(API+p,{cache:"no-cache",signal:tmo(20000)});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
 
 /* ================= LIVE ================= */
-const L={links:ls.get("cl-links",{}),sr:{},meetList:null,meetListAt:0,editing:null,picker:false,pickNation:"SUI",busy:false};
+const L={links:ls.get("cl-links",{}),sr:{},meetList:null,meetListAt:0,editing:null,busy:false,scanning:false};
 async function meetList(){if(L.meetList&&Date.now()-L.meetListAt<600000)return L.meetList;const j=await getJ("/index.php?Cmd=Meets");L.meetList=j.meetgroups||[];L.meetListAt=Date.now();return L.meetList}
 async function autoLink(m){
   if(L.links[m.id]!==undefined)return L.links[m.id];
@@ -269,12 +269,10 @@ function bar(m){
   if(id===undefined)return`<div class="legend" style="margin:0 0 10px">Recherche de la compétition sur live.swimrankings.net…</div>`;
   if(!id)return`<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="muted">Pas de résultats en direct liés à cette compétition.</span><button class="btn ghost" data-live-act="edit">Lier le direct</button></div>`;
   const st=L.sr[id];const on=st&&!st.err&&inWindow(st);
-  if(L.picker)return`<div class="card" style="padding:10px 14px;margin-bottom:12px">${pickerHtml()}</div>`;
   return`<div class="card" style="padding:8px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px">
     <span style="display:inline-flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:50%;background:${st&&st.err?"var(--lane)":on?"var(--good)":"var(--muted)"}"></i><b>Direct</b></span>
     <span class="muted" id="liveAgo">${h(liveText(st))}</span>
     <span style="flex:1"></span><button class="btn ghost" data-live-act="now" style="padding:4px 10px">Actualiser</button><button class="btn ghost" data-live-act="edit" style="padding:4px 10px">Changer</button>
-    <button class="btn ghost" data-live-act="picker" style="padding:4px 10px">+ Compétition</button>
     ${st&&st.main?`<button class="btn ghost" data-live-act="save2" style="padding:4px 10px">${st.savedAt?"Réenregistrer":"Enregistrer"} dans le carnet</button>`:""}
     <a href="https://live.swimrankings.net/${h(id)}/" target="_blank" rel="noopener" class="muted" style="font-size:13px">swimrankings ↗</a></div>${nowCard(st)}`}
 /* --- En ce moment : prochaine série de la compétition et prochains départs de mes nageurs ---
@@ -355,12 +353,13 @@ async function saveToCarnet(m,silent){
     st.savedAt=Date.now();saveSr(st);if(!silent){alert(`${n} résultat(s) enregistré(s).`);renderComp()}}
   catch(e){if(!silent)alert("Enregistrement interrompu : "+(e.message||e))}}
 
-/* Prochaines compétitions : une fois par jour, cherche sur live.swimrankings.net (Suisse, 3 semaines)
-   celles où tes nageurs sont inscrits et crée la feuille de route. Les feuilles créées ainsi se complètent seules. */
+/* Prochaines compétitions : à l'ouverture de l'appli (au plus une fois par heure) et dès que « Mes nageurs » change, cherche sur
+   live.swimrankings.net (pays déjà nagés, 3 semaines) celles où tes nageurs sont inscrits et crée la feuille de route, avec toutes
+   leurs épreuves. Il n'y a pas de choix manuel : les feuilles créées ainsi se complètent seules. */
 async function autoScan(force){
-  const day=todayIso(),mem=ls.get("cl-scan2",{});if(!force&&mem.day===day)return;
+  const mem=ls.get("cl-scan3",{});if(L.scanning||(!force&&Date.now()-(mem.at||0)<3600000))return;
   if(typeof S==="undefined"||!S.db||!Object.keys(S.athletes||{}).length||!rosterKeys().size)return;
-  ls.set("cl-scan2",{day});
+  ls.set("cl-scan3",{at:Date.now()});L.scanning=true;
   try{const groups=await meetList();
     const since=new Date(Date.now()-730*864e5).toISOString().slice(0,10),nat=new Set(["SUI"]);
     for(const w of S.swims||[])if(w.meet&&w.meet.nation&&(w.meet.date||"")>=since)nat.add(w.meet.nation);
@@ -371,9 +370,9 @@ async function autoScan(force){
       if(ex&&!(ex.source&&String(ex.source).startsWith("live:")))continue;
       let ath;try{ath=arr(await getJ(`/meets/${x.id}/athletes.json`))}catch(e){continue}
       if(!ath.some(a=>roster.has(sl(a.lastname)+"-"+sl(a.firstname))||sws.has(String(a.swrid||""))))continue;
-      delete L.sr[x.id];if(await createFromLive(String(x.id),{silent:true,update:true}))made++}
-    if(made&&S.view==="comp")renderComp()}catch(e){}}
-setTimeout(()=>autoScan(),9000);
+      delete L.sr[x.id];if(await createFromLive(String(x.id)))made++}
+    if(made&&S.view==="comp")renderComp()}catch(e){}finally{L.scanning=false}}
+setTimeout(()=>autoScan(true),9000);
 /* Compétitions terminées : avant qu'elles quittent l'onglet (le mercredi), les résultats du direct sont relus et enregistrés
    dans le carnet, même si la compétition n'a jamais été rouverte. Une fois la compétition officielle (status 5), c'est fait une seule fois. */
 async function archivePast(){
@@ -387,21 +386,12 @@ async function archivePast(){
 setTimeout(()=>archivePast(),15000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(()=>autoScan(),3000)});
 
-/* Création d'une feuille de route à partir du direct (quand aucun Lenex d'engagements n'a été importé). */
-function pickerHtml(){
-  if(!L.picker)return`<div style="margin-top:14px"><button class="btn" data-live-act="picker">Créer depuis les résultats en direct</button></div>`;
-  if(!L.meetList){meetList().then(()=>renderComp()).catch(()=>{});return`<p class="muted">Chargement de la liste des compétitions…</p>`}
-  const g=L.meetList.find(x=>x.code===L.pickNation)||L.meetList[0];const ms=(g?g.meets:[]).filter(x=>x.status!==5).sort((a,b)=>a.startdate.localeCompare(b.startdate));
-  return`<div style="margin-top:14px;text-align:left"><div class="ctl"><label class="l" for="livePickNat">Pays</label><select id="livePickNat" class="tsel">${L.meetList.map(x=>`<option value="${h(x.code)}"${g&&x.code===g.code?" selected":""}>${h(x.name)}</option>`).join("")}</select><button class="btn ghost" data-live-act="pickclose">Fermer</button></div>
-    ${ms.length?`<div class="card">${ms.map(x=>`<button class="sw" style="padding:10px 12px;border-bottom:1px solid var(--line);border-radius:0" data-live-create="${h(x.id)}"><span><b>${h(x.name)}</b><br><span class="muted">${h(x.city)} · ${h(x.startdate)}${x.enddate!==x.startdate?" – "+h(x.enddate):""}</span></span><span class="pts">créer ›</span></button>`).join("")}</div>`:`<p class="muted">Aucune compétition à venir dans ce pays.</p>`}
-    <p class="legend">Seuls tes nageurs (ceux de la liste du carnet) sont repris, avec leurs épreuves individuelles. Les relais de ton club s\u2019affichent tout seuls depuis le direct.</p><div id="liveMsg" class="msg"></div></div>`}
-async function createFromLive(id,opt){opt=opt||{};
-  const msg=t=>{const el=document.getElementById("liveMsg");if(el)el.textContent=t};
-  msg("Lecture du direct…");
+/* Création ou mise à jour d'une feuille de route à partir du direct (recherche automatique ; un import Lenex n'est jamais remplacé). */
+async function createFromLive(id){
   try{
     const st=await loadSr(id,true);const R=rosterKeys(),roster=Object.entries(S.athletes).filter(([k])=>R.has(k));
     const mine=roster.map(([k])=>[k,st.byKey[k]]).filter(x=>x[1]);
-    if(!mine.length){msg("Aucun de tes nageurs n'est inscrit à cette compétition (ou les inscriptions ne sont pas encore publiées).");return}
+    if(!mine.length)return;
     const files=await pool(mine,6,([,a])=>getJ(`/meets/${id}/athletes/${a.id}.json`));
     const course=String(st.main.course)==="1"?"LCM":"SCM";
     const dates=[...new Set(Object.values(st.events).filter(x=>x&&x.date).map(x=>x.date))].sort();
@@ -412,7 +402,7 @@ async function createFromLive(id,opt){opt=opt||{};
       for(const it of items){const x=st.events[it.eid];if(!x||x.isrelay||!SR_STROKE[String(x.stroke)])continue;
         events[it.eid]={id:it.eid,n:+x.number||0,d:parseInt(x.distance,10),s:SR_STROKE[String(x.stroke)],rc:1,relay:false,r:srRound(x),g:SR_GENDER[String(x.gender)]||"",date:x.date,sess:sessN(x.date),time:x.time||"",c:course};
         if(!entries.some(e=>e.a===k&&e.ev===it.eid))entries.push({a:k,first:ca.first,last:ca.last,ev:it.eid,et:it.et,ec:it.ec?(String(it.ec)==="1"?"LCM":"SCM"):"",heat:it.heat||null,lane:it.lane||null,st:""})}});
-    if(!entries.length){msg("Tes nageurs sont inscrits, mais aucune épreuve individuelle n'est encore publiée.");return}
+    if(!entries.length)return;
     const evs=Object.values(events);
     const sessions=dates.filter(d=>evs.some(e=>e.date===d)).map(d=>({n:sessN(d),date:d,warm:"",time:evs.filter(e=>e.date===d).map(e=>e.time).filter(Boolean).sort()[0]||"",c:course}));
     const info={key:st.main.startdate+"-"+sl(st.main.city),name:st.main.name,city:st.main.city,course,start:st.main.startdate,end:st.main.enddate||st.main.startdate};
@@ -420,22 +410,18 @@ async function createFromLive(id,opt){opt=opt||{};
        shortcut: réduit la fenêtre de 45 s à quelques secondes sans la fermer ; une fusion côté script le ferait, inutile à deux entraîneurs. */
     if(typeof Store!=="undefined"&&Store.config())await Store.syncNow();
     const ex=C.meets.find(x=>x.id===info.key);
-    if(opt.silent){if(ex&&!opt.update)return;if(ex&&ex.source&&!String(ex.source).startsWith("live:"))return}
-    else if(ex&&!confirm("Une feuille de route existe déjà pour cette compétition. La remplacer ? Les notes sont conservées."))return msg("");
+    if(ex&&ex.source&&!String(ex.source).startsWith("live:"))return;
     /* Feuille commune : les engagements des nageurs d'un autre entraîneur (créés sur son appareil) sont gardés, avec leurs épreuves et réunions. */
     if(ex){const keep=(ex.entries||[]).filter(x=>!x.relay&&x.a&&!R.has(x.a)&&S.athletes[x.a]),have=new Set(evs.map(e=>e.id));
       for(const x of keep){entries.push(x);const e=(ex.events||[]).find(y=>y.id===x.ev);if(e&&!have.has(e.id)){evs.push(e);have.add(e.id)}}
       for(const z of ex.sessions||[])if(!sessions.some(y=>y.date===z.date)&&evs.some(e=>e.date===z.date))sessions.push(z);sessions.sort((p,q)=>p.date.localeCompare(q.date)||p.n-q.n)}
     await S.db.collection("meets").doc(info.key).set({info,sessions,events:evs,entries,imported:new Date().toISOString(),source:"live:"+id});
-    L.links[info.key]=String(id);ls.set("cl-links",L.links);if(opt.silent)return true;L.picker=false;C.pick=info.key;C.day=null;renderComp();
-  }catch(e){msg("Création impossible ("+e.message+").")}}
+    L.links[info.key]=String(id);ls.set("cl-links",L.links);return true;
+  }catch(e){}}
 
 document.addEventListener("click",e=>{
-  const b=e.target.closest("[data-live-act],[data-live-create]");if(!b)return;
-  if(b.dataset.liveCreate){createFromLive(b.dataset.liveCreate);return}
+  const b=e.target.closest("[data-live-act]");if(!b)return;
   const m=(typeof curMeet==="function")&&curMeet();const act=b.dataset.liveAct;
-  if(act==="picker"){L.picker=true;L.pickNation=L.pickNation||"SUI";renderComp();return}
-  if(act==="pickclose"){L.picker=false;renderComp();return}
   if(!m)return;
   if(act==="edit"){L.editing=m.id;renderComp();setTimeout(()=>document.getElementById("liveId")?.focus(),0)}
   else if(act==="cancel"){L.editing=null;renderComp()}
@@ -444,7 +430,6 @@ document.addEventListener("click",e=>{
   else if(act==="save2"){saveToCarnet(m)}
   else if(act==="now"){refresh(m,true).then(()=>{const st=L.sr[L.links[m.id]];if(st)st.changed=true;rerender()})}
 });
-document.addEventListener("change",e=>{if(e.target.id==="livePickNat"){L.pickNation=e.target.value;renderComp()}});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="liveId"){e.preventDefault();document.querySelector('[data-live-act="save"]')?.click()}});
 
 {const st=document.createElement("style");st.textContent=".respc{display:inline-flex;align-items:center;gap:6px;margin-left:4px}.respb{border:1px solid var(--line);background:var(--bg);border-radius:999px;min-width:38px;min-height:36px;font-size:18px}.respc b{min-width:22px;text-align:center;font-variant-numeric:tabular-nums}.legend{display:none!important}.lg2{font-size:13px;margin-top:6px;line-height:1.4}.splq{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.ccard.fresh{border-color:var(--lane);box-shadow:0 0 0 1px var(--lane)}.splits.cmp td,.splits.cmp th{padding:3px 4px;font-size:13px}.splits.cmp .pc{text-align:right}";document.head.appendChild(st)}
@@ -469,7 +454,7 @@ function heatKey(m,e,en){
 document.addEventListener("click",e=>{const b=e.target.closest("[data-resp]");if(!b)return;const box=b.closest(".nbox");if(!box||typeof C==="undefined")return;
   const id=box.dataset.nid,cur=C.notes[id]||{},nv=Math.max(0,(+cur.resp||0)+(+b.dataset.resp));C.notes[id]={...cur,resp:nv};
   const v=box.querySelector("[data-respv]");if(v)v.textContent=nv;writeNote(box)});
-window.LIVE={relayItems,relayCount,autoScan,heatKey,restoreOpen,spLine,extraAny,isFresh,heatLabel,result,nums,extra,finals,bar,pickerHtml,prelim,relayCards};
+window.LIVE={relayItems,relayCount,autoScan,heatKey,restoreOpen,spLine,extraAny,isFresh,heatLabel,result,nums,extra,finals,bar,prelim,relayCards};
 
 /* ================= SYNC ================= */
 function syncBadge(st){
@@ -520,10 +505,18 @@ async function hashConfig(){
 function mountSync(){
   const hd=document.querySelector("header.top > div");if(!hd)return;
   const b=document.createElement("button");b.className="btn ghost";b.id="syncBtn";b.style.cssText="display:inline-flex;gap:6px;align-items:center";b.title="Synchronisation";
-  hd.appendChild(b);b.onclick=openPanel;
+  hd.appendChild(b);
   const p=document.createElement("div");p.id="syncPanel";p.className="card";p.hidden=true;p.style.cssText="padding:16px;margin-bottom:16px";
   document.querySelector("header.top").after(p);
-  Store.onStatus(st=>{b.innerHTML=syncBadge(st);if(!p.hidden&&!p.contains(document.activeElement))p.innerHTML=panelHtml(),bindPanel()});
+  /* Entraîneur (pas l'admin) : seulement une pastille d'état, sans panneau (ni sauvegarde, ni déconnexion, ni lien). */
+  const coach=()=>Store.profile().role!=="admin";
+  const show=st=>{const c=coach();b.classList.toggle("ghost",!c);b.style.border=c?"0":"";b.style.background=c?"none":"";b.style.cursor=c?"default":"";
+    if(c){const t=st.state==="ok"&&!st.pending?"Synchronisé":st.state==="error"||st.state==="local"?"Hors ligne"+(st.pending?` · ${st.pending} en attente`:""):"Synchronisation en cours";
+      const col=st.state==="ok"&&!st.pending?"var(--good)":st.state==="error"||st.state==="local"?"var(--lane)":"var(--muted)";
+      b.innerHTML=`<i style="width:11px;height:11px;border-radius:50%;background:${col};display:inline-block"></i>`;b.title=t;b.setAttribute("aria-label",t);p.hidden=true}
+    else{b.innerHTML=syncBadge(st);b.title="Synchronisation";b.removeAttribute("aria-label");if(!p.hidden&&!p.contains(document.activeElement))p.innerHTML=panelHtml(),bindPanel()}};
+  b.onclick=()=>{if(!coach())openPanel()};
+  Store.onStatus(show);Store.onProfile(()=>show(Store.status()));
   if(!Store.config()&&!/cfg=/.test(location.hash))setTimeout(openPanel,300);
 }
 window.SYNC={mount:mountSync,hashConfig};

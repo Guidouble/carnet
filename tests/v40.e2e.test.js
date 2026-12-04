@@ -180,6 +180,15 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.evaluate(()=>LIVE.autoScan(true));await A.waitForTimeout(500);await synced(A);assert.deepEqual(ent(),[F.admin[5],F.club[5]].sort());
       net.live=null});
 
+    await t.test("collègue : pastille de synchro sans panneau ; ni choix manuel de compétition, ni mot « Passages vidéo » chez personne",async()=>{
+      await B.waitForFunction(()=>Store.status().state==="ok");
+      assert.deepEqual(await B.evaluate(()=>{const b=document.getElementById("syncBtn");return[b.textContent,b.getAttribute("aria-label"),b.querySelector("i").style.background]}),["","Synchronisé","var(--good)"]);
+      await B.click("#syncBtn");assert.equal(await B.isVisible("#syncPanel"),false);await shot(B,"5-collegue-pastille");
+      await A.click("#syncBtn");assert.equal(await A.isVisible("#syncPanel"),true);await A.click("#syncClose");
+      for(const P of[A,B]){await tab(P,"tabComp");const txt=await P.innerText("#viewComp");
+        assert.ok(!/Passages vidéo|\+ Compétition|Créer depuis les résultats/.test(txt));assert.equal(await P.locator("[data-live-act=picker]").count(),0)}
+      assert.ok(await A.locator("#viewComp .svin").count()>0,"cases des passages vidéo gardées chez l'admin")});
+
     await t.test("saisies de compétition (meetx, document commun) faites en même temps sur les deux appareils : aucune n'efface l'autre",async()=>{
       const k="meetx-commun",doc=()=>{const r=rows("meetx").find(x=>x.id===k);return r?JSON.parse(r.json):null};
       await A.evaluate(k=>writeX(k,x=>{x.t["a-100"]=3012}),k);await A.waitForTimeout(800);await synced(A);
