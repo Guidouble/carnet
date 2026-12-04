@@ -69,7 +69,7 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.waitForFunction(()=>Store.status().pending===1);
       const before={notes:await local(A,"notes"),follow:await local(A,"follow"),athletes:await local(A,"athletes"),tests:await local(A,"tests")};
       srv.root=ROOT;net.gasDown=false;await A.reload();
-      await A.waitForFunction(()=>CU.VERSION===40&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
+      await A.waitForFunction(()=>CU.VERSION===41&&document.querySelectorAll("#side .sw").length===28,null,{timeout:20000});await synced(A);
       assert.ok(rows("notes").some(r=>r.id==="gj__note-v39-en-attente"),"écriture en attente envoyée chez l'admin");
       assert.deepEqual(await local(A,"notes"),before.notes);assert.deepEqual(await local(A,"athletes"),before.athletes);assert.deepEqual(await local(A,"tests"),before.tests);
       assert.deepEqual(await local(A,"follow"),[...new Set([...before.follow,"mine"])].sort());
@@ -115,7 +115,12 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await tab(B,"tabComp");const comp=await B.innerText("#viewComp"),a0=F.athletes[F.admin[0]],c0=F.athletes[F.club[0]];
       assert.ok(comp.includes(`${c0.first} ${c0.last}`)||comp.includes(c0.last));assert.ok(!comp.includes(`${a0.first} ${a0.last}`));
       assert.ok(comp.includes("Coupe Vaudoise · Team Manager"),"MPP importée : compétition + Team Manager");
-      assert.ok(!comp.includes("Retirer la feuille de route"),"bouton retiré");await shot(B,"3-collegue-competition");
+      assert.ok(!comp.includes("Retirer la feuille de route"),"bouton retiré");
+      /* Feuille où seuls mes nageurs à moi (admin) sont engagés : absente chez elle (v41). */
+      await B.evaluate(()=>S.db.collection("meets").doc("zz-admin-seul").set({info:{key:"zz-admin-seul",name:"Meeting admin seul",city:"Sion",course:"SCM",start:isoToday(),end:isoToday()},sessions:[],events:[{id:"1",n:1,d:50,s:"FREE",rc:1,relay:false,r:"TIM",g:"X",date:isoToday(),sess:1,time:"",c:"SCM"}],entries:[{a:S.athletes&&Object.keys(S.athletes).find(k=>!myKeys().has(k)),ev:"1"}]}));
+      await B.waitForTimeout(300);assert.ok(!(await B.evaluate(()=>shownMeets().map(m=>m.id))).includes("zz-admin-seul"));
+      assert.ok(!(await B.innerText("#viewComp")).includes("Meeting admin seul"));
+      await B.evaluate(()=>S.db.collection("meets").doc("zz-admin-seul").delete());await shot(B,"3-collegue-competition");
       const nid=`${F.club[0]}__${F.today}__50-FREE`;
       await B.fill(`textarea[id="nt-${nid}"]`,"Note de Cylia");await B.click("header h1");await B.waitForTimeout(1500);await synced(B);
       assert.ok(rows("notes").some(r=>r.id==="cylia__"+nid));

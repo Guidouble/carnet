@@ -55,3 +55,8 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - Le vrai Apps Script : testé contre une copie exécutée dans Node (même code, `SpreadsheetApp` simulé). Les quotas, le temps d'exécution de `migrate_()` sur le vrai Sheet et le comportement exact de `deleteRow` ne sont pas vérifiés.
 - Le vrai direct swimrankings et World Aquatics : simulés ou coupés pendant les tests.
 - Le téléphone : testé en 1280 px seulement. Le bouton « Mes nageurs » est dans la barre des filtres, visible sur mobile, mais je ne l'ai pas regardé à cette taille.
+
+## v41 (après contrôle sur les vraies données)
+
+- Onglet Compétition : une feuille de route commune où l'on n'a aucun nageur engagé n'apparaît plus (Cylia voyait « Championnats vaudois 2026 » avec 0 nageur). `shownMeets()` dans carnet.js ; testé dans `tests/v40.e2e.test.js`.
+- Contrôle en ligne avant l'envoi du lien de Cylia : site en v40, script déployé (clé inconnue refusée, ping de Cylia = coach), migration faite (`gj__…`, `follow/gj__mine` = Regio Élite + Regio Espoir), Sheet privé ; l'appli en ligne ouverte avec son lien (écritures bloquées) : 74 nageurs, ni notes, ni favoris, ni tests, aucune erreur.

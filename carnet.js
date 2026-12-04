@@ -624,6 +624,8 @@ const dayShort=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-CH",{weekday:"s
    (ses résultats et ses notes restent dans l'onglet Nageur). */
 function wedAfter(d){let x=addDays(d,1);while(new Date(x+"T12:00:00Z").getUTCDay()!==3)x=addDays(x,1);return x}
 const isActive=m=>isoToday()<wedAfter(m.info.end);
+/* Compétitions de l'onglet : en cours ou à venir, et avec au moins un engagé visible (feuille commune : celle où seul l'autre entraîneur a des nageurs n'apparaît pas). */
+function shownMeets(){const k=myKeys();return C.meets.filter(m=>isActive(m)&&(m.entries||[]).some(x=>entryMine(x,k))).sort((a,b)=>a.info.start.localeCompare(b.info.start))}
 const evLabel=e=>e.relay?`${e.rc}×${e.d} ${STROKES[e.s]||e.s}`:evName(e.d,e.s);
 const legStroke=(e,pos)=>e.s==="MEDLEY"?LEG_MEDLEY[pos-1]||"FREE":e.s;
 const nidInd=(a,e)=>`${a}__${e.date}__${e.d}-${e.s}${e.r==="FIN"?"-FIN":""}`;
@@ -764,7 +766,7 @@ function relCard(m,e,en,forAth){
 function renderComp(){
   const v=$("viewComp");
   if(!S.db){v.innerHTML=S.dbFailed?`<div class="card empty-state"><b>Base indisponible</b>Ouvre cette page connecté à ton compte Claude pour voir la feuille de route.</div>`:`<div class="card empty-state"><b>Chargement de la compétition…</b>La feuille de route apparaît dès que la base répond.</div>`;return}
-  const act=C.meets.filter(isActive).sort((a,b)=>a.info.start.localeCompare(b.info.start)),ms=act;
+  const act=shownMeets(),ms=act;
   let m=act.find(x=>x.id===C.pick)||[...act].sort((a,b)=>a.info.start.localeCompare(b.info.start))[0]||null;
   const sel=ms.length?`<span><label class="l" for="cMeet">Compétition</label><select id="cMeet" class="tsel">${act.length?"":`<option value=""${m?"":" selected"}>Aucune en cours</option>`}${act.map(x=>`<option value="${esc(x.id)}"${m&&m.id===x.id?" selected":""}>${esc(x.info.name)} · ${fmtDate(x.info.start)}</option>`).join("")}</select></span>`:"";
   if(!m){v.innerHTML=`${sel?`<div class="ctl">${sel}</div>`:""}<div class="card empty-state"><b>Aucune compétition en cours</b>Les prochaines compétitions de tes nageurs apparaissent ici toutes seules.${LIVE.pickerHtml()}</div>`;return}
@@ -815,7 +817,7 @@ function renderComp(){
   v.querySelectorAll(".ntxt").forEach(autoSize);
   LIVE.restoreOpen();
 }
-function curMeet(){return C.meets.filter(isActive).find(x=>x.id===C.pick)||C.meets.filter(isActive).sort((a,b)=>a.info.start.localeCompare(b.info.start))[0]||null}
+function curMeet(){const act=shownMeets();return act.find(x=>x.id===C.pick)||act[0]||null}
 function autoSize(t){t.style.height="auto";t.style.height=Math.max(38,t.scrollHeight+2)+"px"}
 function setCStatus(t,bad){const el=$("cStatus");if(el){el.textContent=t;el.className="msg"+(bad?" err":"")}}
 const typingNote=()=>{const c=document.activeElement?.classList;return!!c&&(c.contains("ntxt")||c.contains("svin"))};
