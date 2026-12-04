@@ -90,3 +90,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - **Compétition** : plus de choix manuel (« + Compétition », « Créer depuis les résultats en direct »). Les compétitions où mes nageurs sont engagés sont créées toutes seules, avec toutes leurs épreuves individuelles : recherche à l'ouverture de l'appli (au plus une fois par heure, au lieu d'une fois par jour) et dès que « Mes nageurs » change. Limite : pays déjà nagés dans les 2 dernières années (et la Suisse), 3 semaines à l'avance. L'admin peut toujours importer un Lenex d'engagements.
 - **Cartes de course** : le mot « Passages vidéo » est retiré ; les cases 15 / 35 / 65 / 85 m restent (masquables dans « Réglages des notes »).
 - Test : `tests/v40.e2e.test.js`, pastille de Cylia sans panneau, plus de choix manuel ni du mot chez personne. 69 tests, tous verts.
+
+## v45
+
+- Nouvelle icône (nageur, carnet, chronomètre) : `icon-192.png` et `icon-512.png`, fond bleu nuit jusqu'aux bords et dessin dans la zone sûre des icônes « maskable » (le téléphone découpe lui-même la forme arrondie ou ronde).
