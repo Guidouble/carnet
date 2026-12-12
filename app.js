@@ -349,15 +349,24 @@ function collectResults(st){
       const sp=[];for(let d=50;d<legN;d+=50)if(T[d]!=null)sp.push([d,T[d]]);
       add(k,{d:legN,s:s1,r:srRound(x),c:course,date:x.date,t,p:aquaPts(S.athletes[k].gender,course,legN,s1,t),st:"",sp,relay:true})}}
   return per}
+/* Un seul enregistrement automatique à la fois : pendant une série de résultats (50 dos, beaucoup de nageurs), chaque actualisation
+   en relançait un pendant que le précédent tournait encore ; ils s'empilaient et l'appli se figeait. Une demande pendant un
+   enregistrement est gardée et faite une fois à la fin, avec les derniers résultats. */
 async function saveToCarnet(m,silent){
+  if(silent&&L.saving){L.saveAgain=m;return}
+  if(silent)L.saving=true;
+  try{await saveToCarnet0(m,silent)}
+  finally{if(silent){L.saving=false;const m2=L.saveAgain;L.saveAgain=null;if(m2)saveToCarnet(m2,true)}}}
+async function saveToCarnet0(m,silent){
   const id=L.links[m.id],st=id&&L.sr[id];if(!st||!st.main)return;
   const per=collectResults(st),ks=Object.keys(per);const n=ks.reduce((a,k)=>a+per[k].length,0);
   if(!n){if(!silent)alert("Aucun résultat de tes nageurs à enregistrer pour l'instant.");return}
   if(!silent&&!confirm(`Enregistrer ${n} résultat(s) de ${ks.length} nageur(s) dans le carnet ?\nUn import Lenex des résultats de cette compétition remplacera ensuite ces données (sans doublon).`))return;
   const M=st.main,info={key:M.startdate+"-"+sl(M.city),name:M.name,city:M.city,nation:M.nation||"",course:String(M.course)==="1"?"LCM":"SCM",date:M.startdate};
-  /* Enregistrement automatique : un import Lenex déjà présent (document sans source live) n'est jamais écrasé. */
-  const lenex=k=>silent&&(S.swims||[]).some(w=>w.athlete===k&&w.meet&&w.meet.key===info.key&&!String(w.source||"").startsWith("live:"));
-  try{for(const k of ks)if(!lenex(k))await S.db.collection("swims").doc(k+"__"+info.key).set({athlete:k,meet:info,results:per[k],source:"live:"+id,saved:new Date().toISOString()});
+  /* Seuls les nageurs dont les résultats ont changé sont réécrits, toutes les écritures lancées ensemble (un seul redessin).
+     En automatique, un import Lenex déjà présent n'est jamais écrasé. */
+  const todo=CU.swimsToWrite(per,S.swims,info.key,"live:"+id,!!silent),saved=new Date().toISOString();
+  try{await Promise.all(todo.map(k=>S.db.collection("swims").doc(k+"__"+info.key).set({athlete:k,meet:info,results:per[k],source:"live:"+id,saved})));
     st.savedAt=Date.now();saveSr(st);if(!silent){alert(`${n} résultat(s) enregistré(s).`);renderComp()}}
   catch(e){if(!silent)alert("Enregistrement interrompu : "+(e.message||e))}}
 

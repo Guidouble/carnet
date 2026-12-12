@@ -106,3 +106,11 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v47
 
 - Carte « En ce moment » (Compétition, pendant le direct) : un clic, ou Entrée, sur une ligne sous « Prochaine série » passe en « Par jour », ouvre le jour de la course et fait défiler jusqu'à la carte du nageur (jusqu'à l'épreuve pour un relais). La course est retrouvée par son numéro d'épreuve. Les cartes de course portent maintenant `data-a` (clé du nageur). Test : `tests/v40.e2e.test.js`, « Prochaine série ». 74 tests, tous verts.
+
+## v48
+
+- **Direct figé pendant une série de résultats** (p. ex. 50 dos avec beaucoup de nageurs engagés) : à chaque nouveau temps, l'enregistrement automatique réécrivait le document de **tous** mes nageurs, un par un, et chaque écriture redessinait tout l'écran (30 nageurs = 30 redessins par actualisation). Rien n'empêchait deux enregistrements en même temps : quand l'un durait plus de 30 s, l'actualisation suivante en lançait un autre, ils s'empilaient et l'appli ne répondait plus.
+  - Seuls les nageurs dont les résultats ont changé sont réécrits (`CU.swimsToWrite`), toutes les écritures partent ensemble.
+  - `Store` annonce une écriture tout de suite : une rafale d'écritures ne redessine l'écran qu'une fois.
+  - Un seul enregistrement automatique à la fois ; une demande pendant un enregistrement est faite une fois à la fin, avec les derniers résultats.
+- Tests : `tests/common.test.js` (`swimsToWrite`), `tests/v40.e2e.test.js` (30 écritures → 1 redessin, aucune perdue ; échouait avant : 30 redessins). 76 tests, tous verts.

@@ -4,7 +4,7 @@
 "use strict";
 (function(root){
 /* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
-const VERSION=47;
+const VERSION=48;
 const API="https://live.swimrankings.net";
 const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 /* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
@@ -54,6 +54,14 @@ function waCourse(x,BASE){const s0=(x.CompetitionName||x.c||"")+" "+(x.Competiti
   if(!d||!k||!t||!pts||!BASE)return"";const B=t*Math.cbrt(pts/1000),e=c=>{const b=BASE[`${c}|${g}|${d}|${k}`];return b?Math.abs(B-b)/b:9},a=e("SCM"),l=e("LCM");
   return a<0.005&&l>0.01?"SCM":l<0.005&&a>0.01?"LCM":""}
 
+/* Enregistrement des résultats du direct dans le carnet : nageurs dont le document swims doit être (ré)écrit.
+   per = { <nageur>: [résultats] } ; swims = documents déjà dans le carnet. Un nageur dont les résultats n'ont pas changé n'est pas réécrit ;
+   en automatique (keepLenex), un import Lenex de la même compétition n'est jamais remplacé. */
+function swimsToWrite(per,swims,meetKey,src,keepLenex){
+  const cur=new Map();for(const w of swims||[])if(w&&w.meet&&w.meet.key===meetKey)cur.set(w.athlete,w);
+  return Object.keys(per).filter(k=>{const w=cur.get(k);if(!w)return true;const live=String(w.source||"").startsWith("live:");
+    if(keepLenex&&!live)return false;return w.source!==src||JSON.stringify(w.results)!==JSON.stringify(per[k])})}
+
 /* ---------- affichage : mise à jour ciblée ----------
    paint(el, html) remplace el.innerHTML = html. Si le HTML est le même que la dernière fois, rien n'est touché ; sinon seuls les nœuds
    qui diffèrent sont modifiés. La page ne « saute » plus à chaque actualisation en direct : position de défilement, champ en cours
@@ -91,6 +99,6 @@ function myKeys(athletes,mine,fallback){const out=new Set();
 /* Groupes affichés, dans l'ordre : ceux choisis, puis « Autres » (ajouts individuels et nageurs d'un groupe non choisi). Sans document : Regio Élite, Regio Espoir, Autres. */
 const myGroups=mine=>[...new Set([...(mine?(mine.groupes||[]):[ELITE,ESPOIR]).filter(g=>g&&g!=="Autres"),"Autres"])];
 
-const CU={VERSION,isoDay,tmo,pool,heatTxt,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
+const CU={VERSION,swimsToWrite,isoDay,tmo,pool,heatTxt,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
 root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
 })(typeof window!=="undefined"?window:globalThis);

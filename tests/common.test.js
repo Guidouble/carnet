@@ -121,3 +121,10 @@ test("common.js est chargé avant app.js et mis en cache hors ligne",()=>{
   assert.ok(html.indexOf('src="common.js"')>0&&html.indexOf('src="common.js"')<html.indexOf('src="app.js"'));
   assert.match(sw,/"\.\/common\.js"/);
 });
+test("swimsToWrite : seuls les nageurs dont les résultats du direct ont changé sont réécrits ; un import Lenex reste en automatique",()=>{
+  const r=t=>[{d:50,s:"BACK",t}],per={a:r(3000),b:r(3100),c:r(3200)};
+  const sw=[{athlete:"a",meet:{key:"m"},source:"live:1",results:r(3000)},{athlete:"b",meet:{key:"m"},source:"lenex",results:[]},{athlete:"c",meet:{key:"autre"},source:"live:1",results:[]}];
+  assert.deepEqual(CU.swimsToWrite(per,sw,"m","live:1",true),["c"]);
+  assert.deepEqual(CU.swimsToWrite(per,sw,"m","live:1",false),["b","c"]);
+  assert.deepEqual(CU.swimsToWrite({...per,a:r(2990)},sw,"m","live:1",true),["a","c"]);
+});
