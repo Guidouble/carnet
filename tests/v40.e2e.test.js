@@ -200,6 +200,12 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
         assert.ok(!/Passages vidéo|\+ Compétition|Créer depuis les résultats/.test(txt));assert.equal(await P.locator("[data-live-act=picker]").count(),0)}
       assert.ok(await A.locator("#viewComp .svin").count()>0,"cases des passages vidéo gardées chez l'admin")});
 
+    await t.test("rafale d'écritures (résultats du direct de 30 nageurs) : un seul redessin, aucune écriture perdue",async()=>{
+      const r=await A.evaluate(async()=>{let n=0;const off=S.db.collection("swims").onSnapshot(()=>n++);await new Promise(r=>setTimeout(r,50));n=0;
+        await Promise.all(Array.from({length:30},(_,i)=>S.db.collection("swims").doc("rafale-"+i+"__m").set({athlete:"rafale-"+i,meet:{key:"m"},results:[]})));
+        await new Promise(r=>setTimeout(r,50));off();return n});
+      assert.equal(r,1);await synced(A);assert.equal(rows("swims").filter(x=>x.id.startsWith("rafale-")).length,30);assert.deepEqual(A.errs,[])});
+
     await t.test("saisies de compétition (meetx, document commun) faites en même temps sur les deux appareils : aucune n'efface l'autre",async()=>{
       const k="meetx-commun",doc=()=>{const r=rows("meetx").find(x=>x.id===k);return r?JSON.parse(r.json):null};
       await A.evaluate(k=>writeX(k,x=>{x.t["a-100"]=3012}),k);await A.waitForTimeout(800);await synced(A);

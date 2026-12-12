@@ -44,12 +44,14 @@ async function localWrite(op,c,id,data){
   if(op==="delete")m.delete(id);
   else if(op==="update")m.set(id,Object.freeze(merge(m.get(id),clone(data))));   // document absent : créé (le script fusionne de même)
   else m.set(id,Object.freeze(clone(data)));
+  /* Annoncé tout de suite (avant l'écriture sur l'appareil) : plusieurs écritures lancées ensemble ne redessinent l'écran qu'une fois. */
+  emit(c);
   const k=c+"/"+id;
   await new Promise((res,rej)=>{const t=idb.transaction(["docs","outbox"],"readwrite");
     if(op==="delete")t.objectStore("docs").delete(k);else t.objectStore("docs").put({k,c,id,data:m.get(id)});
     t.objectStore("outbox").add({op,c,id,data:op==="delete"?null:clone(data),at:Date.now()});
     t.oncomplete=res;t.onerror=()=>rej(t.error)});
-  emit(c);countPending();scheduleFlush(300);
+  countPending();scheduleFlush(300);
 }
 /* Profil renvoyé par le script (a=ping) : { coach, role }. Un ancien script ne le donne pas : l'appareil reste admin (comportement v39). */
 const profile=()=>{const c=cfg()||{};return{coach:c.coach||"",role:c.role||"admin",known:!!c.role}};
