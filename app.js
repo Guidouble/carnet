@@ -286,7 +286,7 @@ function upcoming(st){
   for(const k of rosterKeys()){const a=st.byKey[k],f=a&&st.ath[a.id],ca=S.athletes[k];if(!f||!ca)continue;
     const done=new Set((f.results||[]).filter(r=>r.swimtime||r.status).map(r=>String(r.eventid)));
     for(const en of f.entries||[]){const eid=String(en.eventid),x=st.events[eid];if(!x||x.isrelay||done.has(eid))continue;
-      const hi=heatOf(st,eid,a.id,null);out.push({who:`${ca.first} ${ca.last}`,x,code:hi.code,total:hi.total,lane:hi.lane,time:hi.time||x.time||""})}}
+      const hi=heatOf(st,eid,a.id,null);out.push({who:`${ca.first} ${ca.last}`,k,x,code:hi.code,total:hi.total,lane:hi.lane,time:hi.time||x.time||""})}}
   const sw=new Set(Object.values(S.athletes||{}).map(a=>String(a.swrid||"")).filter(Boolean));
   const ids=new Set([...rosterKeys()].map(k=>st.byKey[k]&&String(st.byKey[k].id)).filter(Boolean));
   for(const[eid,x]of Object.entries(st.events||{})){if(!isRelayEv(x))continue;
@@ -301,8 +301,16 @@ function nowCard(st){
   const place=u=>[heatLabel(u.code,u.total),u.lane?`couloir ${u.lane}`:""].filter(Boolean).join(", ");
   const head=cx?`<div><b>Prochaine série</b> <span class="muted">Épr. ${h(cx.number)} · ${h(evTxt(cx))}${heatLabel(c.code,null)?" · "+h(heatLabel(c.code,(st.heats[c.eventid]&&heatOf(st,c.eventid,"",c.code).total)||null)):""}${c.time?" · "+h(c.time):""}${cd&&cd!==td?" · "+h(cd.split("-").reverse().join(".")):""}</span></div>`:"";
   const rows=list.map(u=>{const m=hmMin(u.time),gap=u.x.date===cd&&m!=null&&cm!=null?m-cm:null;
-    return`<div style="display:flex;flex-wrap:wrap;gap:0 8px;justify-content:space-between;border-top:1px dashed var(--line);padding-top:4px;margin-top:4px"><span><b>${h(u.who)}</b> ${h(evTxt(u.x))}<span class="muted">${place(u)?" · "+h(place(u)):""}</span></span><span class="num">${u.x.date!==td?h(u.x.date.split("-").reverse().join("."))+" ":""}${h(u.time)}${gap!=null&&gap<=90?` <span class="muted">${gap>0?`≈ ${gap} min au programme`:"prochaine série"}</span>`:""}</span></div>`}).join("");
+    return`<div data-go="${h(u.x.date+"|"+u.x.number+"|"+(u.k||""))}" role="button" tabindex="0" title="Aller à la carte de la course" style="cursor:pointer;display:flex;flex-wrap:wrap;gap:0 8px;justify-content:space-between;border-top:1px dashed var(--line);padding-top:4px;margin-top:4px"><span><b>${h(u.who)}</b> ${h(evTxt(u.x))}<span class="muted">${place(u)?" · "+h(place(u)):""}</span></span><span class="num">${u.x.date!==td?h(u.x.date.split("-").reverse().join("."))+" ":""}${h(u.time)}${gap!=null&&gap<=90?` <span class="muted">${gap>0?`≈ ${gap} min au programme`:"prochaine série"}</span>`:""}</span></div>`}).join("");
   return`<div class="card" id="liveNow" style="padding:8px 14px;margin:-4px 0 12px;font-size:14px">${head}${rows}</div>`}
+/* Ligne de « Prochaine série » : ouvre le jour de la course (Par jour) et fait défiler jusqu'à la carte du nageur, ou à l'épreuve pour un relais. */
+function goRace(go){const[d,n,k]=go.split("|");C.mode="day";C.day=d;saveC();renderComp();
+  const hd=[...document.querySelectorAll("#viewComp .evh")].find(x=>x.querySelector("b")?.textContent==="Épr. "+n);if(!hd)return;
+  const card=k?hd.nextElementSibling?.querySelector(`.ccard[data-a="${CSS.escape(k)}"]`):null;
+  (card||hd).scrollIntoView({behavior:"smooth",block:card?"center":"start"})}
+{const v=document.getElementById("viewComp");
+  v.addEventListener("click",e=>{const r=e.target.closest("[data-go]");if(r)goRace(r.dataset.go)});
+  v.addEventListener("keydown",e=>{const r=e.key==="Enter"&&e.target.closest("[data-go]");if(r)goRace(r.dataset.go)})}
 let watched=null,timer=null;
 /* À l'ouverture : données gardées sur l'appareil tout de suite ; chargement réseau seulement si rien n'est gardé
    ou si la compétition est en cours. */

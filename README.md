@@ -102,3 +102,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v46
 
 - Nouvelle icône (nageur, carnet, chronomètre) : `icon-192.png` et `icon-512.png`, fond bleu nuit jusqu'aux bords et dessin dans la zone sûre des icônes « maskable » (le téléphone découpe lui-même la forme arrondie ou ronde).
+
+## v47
+
+- Carte « En ce moment » (Compétition, pendant le direct) : un clic, ou Entrée, sur une ligne sous « Prochaine série » passe en « Par jour », ouvre le jour de la course et fait défiler jusqu'à la carte du nageur (jusqu'à l'épreuve pour un relais). La course est retrouvée par son numéro d'épreuve. Les cartes de course portent maintenant `data-a` (clé du nageur). Test : `tests/v40.e2e.test.js`, « Prochaine série ». 74 tests, tous verts.

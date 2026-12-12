@@ -92,6 +92,16 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       assert.ok(g.some(x=>x[2]==="Futura (31)")&&g.some(x=>x[2]==="Kids 10 (15)"));
       await A.click("#mineClose")});
 
+    await t.test("Prochaine série : un clic sur la ligne ouvre le jour (Par jour) et amène la carte du nageur à l'écran",async()=>{
+      await tab(A,"tabComp");await A.waitForSelector("#viewComp .evh");
+      const k=await A.evaluate(()=>{const hd=[...document.querySelectorAll("#viewComp .evh")].find(x=>x.querySelector("b").textContent==="Épr. 2"),c=hd.nextElementSibling.querySelectorAll(".ccard[data-a]");return [...c].pop().dataset.a});
+      await A.click('[data-cm="ath"]');
+      /* La carte « En ce moment » vient du direct (coupé ici) : on pose une ligne identique à celles de nowCard. */
+      await A.evaluate(([d,k])=>document.getElementById("viewComp").insertAdjacentHTML("afterbegin",`<div data-go="${d}|2|${k}" role="button" tabindex="0">ligne</div>`),[F.today,k]);
+      await A.click("[data-go]");await A.waitForTimeout(800);
+      assert.equal(await A.evaluate(()=>C.mode),"day");
+      assert.ok(await A.evaluate(k=>{const r=document.querySelector(`.ccard[data-a="${k}"]`).getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+r.height/2},k),"carte visible")});
+
     const B=await device();
     await t.test("collègue : premier démarrage → choix des groupes ; ni Tests, ni import, ni mes notes, ni mes favoris",async()=>{
       await B.goto(cfgLink(BASE,K.coach));await B.waitForSelector("#minePanel:not([hidden])",{timeout:20000});await synced(B);

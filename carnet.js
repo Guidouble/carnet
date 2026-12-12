@@ -754,7 +754,7 @@ function indCard(m,e,en,forAth,srcId){
   const days=[...new Set(m.sessions.map(s=>s.date))];
   const act="";
   const sp=ref&&ref.sp&&ref.sp.length?`<details class="spl" data-k="mpp"><summary>Passages de la MPP ${c==="SCM"?"25":"50"}</summary>${splitsTable(ref)}</details>`:"";
-  return`<div class="ccard${dns?" dns":""}${e.r==="FIN"?" fin":""}${LIVE.isFresh(m,e,en.a)?" fresh":""}">${head}${forAth&&where?`<div class="muted" style="font-size:13px;margin-top:-4px">${esc(where)}</div>`:""}<dl class="nums">${nums}</dl>${act}${LIVE.extraAny(lv,res,e,ref,sp)}${noteBox(id,noteMeta(m,e,en.a,evLabel(e)+(e.r==="FIN"?" finale":"")),{c,T:lv&&lv.kind==="res"&&lv.swim!=null&&lv.place>0?lv.swim:res&&valid(res)?res.t:null,sp:lv&&lv.kind==="res"?lv.sp:res?res.sp||[]:[]})}</div>`}
+  return`<div class="ccard${dns?" dns":""}${e.r==="FIN"?" fin":""}${LIVE.isFresh(m,e,en.a)?" fresh":""}" data-a="${esc(en.a)}">${head}${forAth&&where?`<div class="muted" style="font-size:13px;margin-top:-4px">${esc(where)}</div>`:""}<dl class="nums">${nums}</dl>${act}${LIVE.extraAny(lv,res,e,ref,sp)}${noteBox(id,noteMeta(m,e,en.a,evLabel(e)+(e.r==="FIN"?" finale":"")),{c,T:lv&&lv.kind==="res"&&lv.swim!=null&&lv.place>0?lv.swim:res&&valid(res)?res.t:null,sp:lv&&lv.kind==="res"?lv.sp:res?res.sp||[]:[]})}</div>`}
 /* Finales ajoutées pendant la compétition : une carte de plus, même épreuve, round FIN. */
 function finalsOf(m,evs,ents){const x=X(m.id),out=[];
   for(const en of ents){if(en.relay)continue;const e=evs[en.ev];if(!e)continue;const f=x.fin[nidInd(en.a,e)];
