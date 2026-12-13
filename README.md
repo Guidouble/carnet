@@ -126,3 +126,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v50
 
 - Étoile flottante (Compétition, en bas à gauche) : étoile dorée dessinée (SVG), sans rond derrière, avec une ombre légère pour rester visible sur les cartes. Même rendu sur tous les téléphones (le caractère « ★ » dépendait de la police).
+
+## v51
+
+- Suivi : les médailles s'affichaient toutes « Bronze ». swimrankings code la médaille en chiffre (« 1 », « 2 », « 3 », absente sans médaille), le code attendait les lettres de World Aquatics (G/S/B). `CU.medalPill` (common.js) lit les deux ; test dans `tests/common.test.js`.

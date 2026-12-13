@@ -128,3 +128,9 @@ test("swimsToWrite : seuls les nageurs dont les résultats du direct ont changé
   assert.deepEqual(CU.swimsToWrite(per,sw,"m","live:1",false),["b","c"]);
   assert.deepEqual(CU.swimsToWrite({...per,a:r(2990)},sw,"m","live:1",true),["a","c"]);
 });
+
+test("medalPill : chiffres swimrankings et lettres World Aquatics, rien sans médaille",()=>{
+  assert.match(CU.medalPill("1"),/Or/);assert.match(CU.medalPill(2),/Argent/);assert.match(CU.medalPill("3"),/Bronze/);
+  assert.match(CU.medalPill("G"),/Or/);assert.match(CU.medalPill("S"),/Argent/);assert.match(CU.medalPill("B"),/Bronze/);
+  for(const m of [undefined,null,"","0",0,"4"])assert.equal(CU.medalPill(m),"");
+});

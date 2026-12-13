@@ -5,7 +5,7 @@
    Favoris : collection "follow", document "favs" : { list:{ <id>:{n,club,swrid,yob} } } — id = swrid, sinon nom + année. */
 "use strict";
 (function(){
-const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt,isoDay:iso,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
+const{API,medalPill,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt,isoDay:iso,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
 const POLL_MS=30000;
 const SR_GENDER={"1":"Messieurs","2":"Dames","3":"Mixte"};
 const SNAME={FREE:"NL",BACK:"Dos",BREAST:"Brasse",FLY:"Pap",MEDLEY:"4N"};
@@ -325,7 +325,7 @@ function rowHtml(st,it,opt){
     const toW=dq||t==null?null:place===1?(s2!=null?t-s2:null):(w!=null?t-w:null);
     right=dq?`<span class="pill dq">${h(RSTAT[r.status]||"NC")}</span>${t!=null?`<small>${tf(t)}</small>`:""}`
       :`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>${pb!=null?`<small>vs PB ${gap(t-pb)}${fi?" "+pctTxt(t-pb,pb):""}</small>`:ent!=null?`<small>vs insc. ${gap(t-ent)}${fi?" "+pctTxt(t-ent,ent):""}</small>`:""}`;
-    if(r.medal)badges+=`<span class="pill" style="background:${r.medal==="G"?"#f6d860":r.medal==="S"?"#d9dde0":"#e7b98a"};color:#3a2a00">${r.medal==="G"?"Or":r.medal==="S"?"Argent":"Bronze"}</span>`;
+    badges+=medalPill(r.medal);
     if(r.record)badges+=`<span class="pill" style="background:#fdf0c2;color:#8a5a00">${h(r.record)}</span>`;
     const q=/^[A-HRQ]$/.test(r.qualcode||"")?r.qualcode:"";
     if(q)badges+=`<span class="pill" style="background:var(--accent-soft);color:var(--accent)">${q==="R"?"Réserve":q==="Q"?"Qualif.":"Finale "+q}</span>`;
@@ -404,7 +404,7 @@ function relayHtml(st,eid,x,o,opt){const hl=opt&&opt.hl!=null?String(opt.hl):nul
   if(o.res){const t=cs(r.swimtime),place=+r.place,ok=o.g?okRows(o.g):[],w=ok[0]?cs(ok[0].swimtime):null,s2=ok[1]?cs(ok[1].swimtime):null,dq=isDq(r.status)||!(place>0);
     const toW=dq||t==null?null:place===1?(s2!=null?t-s2:null):(w!=null?t-w:null);
     right=dq?`<span class="pill dq">${h(RSTAT[r.status]||"NC")}</span>${t!=null?`<small>${tf(t)}</small>`:""}`:`<b class="svt">${tf(t)}</b><small>${place===1?"1er":place+"e"}${ok.length?" / "+ok.length:""} ${toW!=null?gap(toW):""}</small>`;
-    if(r.medal)badges+=`<span class="pill" style="background:${r.medal==="G"?"#f6d860":r.medal==="S"?"#d9dde0":"#e7b98a"};color:#3a2a00">${r.medal==="G"?"Or":r.medal==="S"?"Argent":"Bronze"}</span>`;
+    badges+=medalPill(r.medal);
     if(r.record)badges+=`<span class="pill" style="background:#fdf0c2;color:#8a5a00">${h(r.record)}</span>`;
     const q=/^[A-HRQ]$/.test(r.qualcode||"")?r.qualcode:"";if(q)badges+=`<span class="pill" style="background:var(--accent-soft);color:var(--accent)">${q==="R"?"Réserve":q==="Q"?"Qualif.":"Finale "+q}</span>`}
   else right=r.live?`<span style="color:var(--good);font-weight:600">en course</span><small>${h(r.live)}</small>`:`<span class="muted">${r.entrytime&&r.entrytime!=="NT"?"Insc. "+h(r.entrytime):"à venir"}</span>`;
