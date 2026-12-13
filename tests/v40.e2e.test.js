@@ -250,10 +250,10 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
         :p==="/meets/778/clubs.json"?[{id:"5",name:"Lausanne Aquatique",shortname:"Lausanne",code:"LA",nation:"SUI"}]
         :p==="/meets/778/athletes.json"?[ath("21",A0,2011),ath("22",A1,2011),ath("23",A2,2011)]
         :p==="/meets/778/athletes/21.json"?{age:15,results:[{eventid:"1",...row("21",1,1,"31.00")}]}
-        :p==="/meets/778/athletes/22.json"?{age:16,results:[{eventid:"1",...row("22",2,2,"32.00","202")}]}
+        :p==="/meets/778/athletes/22.json"?{age:16,results:[{eventid:"1",...row("22",2,2,"30.50","202")}]}
         :p==="/meets/778/athletes/23.json"?{age:15,results:[{eventid:"1",...row("23",4,0,"34.00")}]}
-        :p==="/meets/778/results/1.json"?{id:"1",status:5,agegroups:[{id:"201",results:[row("21",1,1,"31.00"),row("23",4,0,"34.00")]},{id:"202",results:[{...row("99",1,1,"30.00","202"),clubid:"6",nametext:"Zoé Rapide",clubname:"Autre club"},row("22",2,2,"32.00","202")]}]}
-        :p==="/meets/778/clubs/5.json"?{id:"5",results:[row("21",1,1,"31.00"),row("22",2,2,"32.00","202"),row("23",4,0,"34.00")].map(r=>({...r,eventid:"1"}))}
+        :p==="/meets/778/results/1.json"?{id:"1",status:5,agegroups:[{id:"201",results:[row("21",1,1,"31.00"),row("23",4,0,"34.00")]},{id:"202",results:[{...row("99",1,1,"30.00","202"),clubid:"6",nametext:"Zoé Rapide",clubname:"Autre club"},row("22",2,2,"30.50","202")]}]}
+        :p==="/meets/778/clubs/5.json"?{id:"5",results:[row("21",1,1,"31.00"),row("22",2,2,"30.50","202"),row("23",4,0,"34.00")].map(r=>({...r,eventid:"1"}))}
         :null;
       await A.evaluate(()=>{localStorage.setItem("sv-meet",'"778"');localStorage.setItem("sv-mode",'"club"');localStorage.removeItem("sv-found")});
       await A.reload();await tab(A,"tabSuivi");
@@ -264,14 +264,22 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       assert.match(by(A1).txt,/Argent/i);assert.doesNotMatch(by(A1).txt,/Bronze/i);
       assert.doesNotMatch(by(A2).txt,/\b(Or|Argent|Bronze)\b/i,"4e : pas de médaille");
       assert.deepEqual([by(A0).cat,by(A1).cat,by(A2).cat],["15 ans","16 ans et +","15 ans"]);
+      /* Hors classement : mes nageurs au temps nagé (Noah 30.50 en 16 ans et +, avant Léa 31.00 pourtant 1re des 15 ans). */
+      assert.deepEqual(rows.map(r=>r.n),[A1,A0,A2].map(a=>a.first+" "+a.last));
+      /* Classement : remplace la liste (pas de liste en dessous), montre aussi les nageurs des autres clubs, catégorie par catégorie. */
+      const ev1='#viewSuivi section.svev:has([data-svrank$="|1"])';
+      await A.click(ev1+' [data-svrank]');await A.waitForFunction(s=>document.querySelector(s+" .svrk"),ev1,{timeout:20000});
+      const sec=await A.evaluate(s=>{const e=document.querySelector(s);return{rows:e.querySelectorAll(".svrow").length,txt:e.innerText}},ev1);
+      assert.equal(sec.rows,0,"plus de lignes « Mon club » sous le classement");assert.match(sec.txt,/Zoé Rapide/);
+      await A.click(ev1+' [data-svrank]');
       await A.click('#viewSuivi [data-svmode="all"]');
       await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svev").length>0,null,{timeout:20000});
-      await shot(A,"8-suivi-classement-temps");
-      /* Classement : une seule liste au temps, catégorie et médaille (de la catégorie) sur chaque ligne. */
+      await shot(A,"8-suivi-classement-categorie");
+      /* Classement : une seule liste, catégorie par catégorie, place dans la catégorie ; catégorie et médaille sur chaque ligne. */
       const rk=await A.evaluate(()=>[...document.querySelectorAll("#viewSuivi .svrk tbody tr")].map(tr=>tr.innerText.replace(/\s+/g," ").trim()));
       assert.equal(rk.length,4,rk.join("\n"));
-      assert.match(rk[0],/^1 .*Zoé Rapide.*\bOr\b.*16 ans et \+.*30\.00/i);assert.match(rk[1],/^2 .*\bOr\b.*15 ans.*31\.00/i);
-      assert.match(rk[2],/^3 .*Argent.*16 ans et \+.*32\.00/i);assert.match(rk[3],/^4 .*15 ans.*34\.00/i);assert.doesNotMatch(rk[3],/\b(Or|Argent|Bronze)\b/i);
+      assert.match(rk[0],/^1 .*\bOr\b.*15 ans.*31\.00/i);assert.match(rk[1],/^4 .*15 ans.*34\.00/i);assert.doesNotMatch(rk[1],/\b(Or|Argent|Bronze)\b/i);
+      assert.match(rk[2],/^1 .*Zoé Rapide.*\bOr\b.*16 ans et \+.*30\.00/i);assert.match(rk[3],/^2 .*Argent.*16 ans et \+.*30\.50/i);
       const all=await A.innerText("#viewSuivi");assert.ok(!/NaN/.test(all),all);assert.equal(await A.evaluate(()=>document.querySelectorAll("#viewSuivi .svev").length),1,"la pause n'est pas une épreuve");
       await A.click('#viewSuivi [data-svmode="club"]');
       net.live=null;assert.deepEqual(A.errs,[])});
