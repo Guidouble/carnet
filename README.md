@@ -138,3 +138,10 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - Suivi « Tous » : les pauses et cérémonies du programme swimrankings (round 11, sans distance) ne s'affichent plus comme une épreuve « NaN », et ne sont plus demandées à chaque rafraîchissement.
 - Tour des données : champs lus comparés aux fichiers réels (swimrankings, compétition 10950 ; World Aquatics, Mondiaux 25 m 2026). Statuts (1 HC, 2 DSQ, 3 forfait non déclaré, 6 forfait déclaré), réaction (« +0,19 »), passages, PB/SB, bassin : conformes. Seuls écarts : médaille (v51), nom de catégorie et pauses (ci-dessus).
 - Test : `tests/v40.e2e.test.js`, Suivi « Mon club » simulé (Or/Argent/rien au 4e, catégorie, « Tous » sans pause).
+
+## v53
+
+- **Suivi, Classement d'une épreuve : une seule liste au temps**, toutes catégories confondues (rang 1, 2, 3… au temps ; ex æquo = même rang ; écart avec le plus rapide). Chaque ligne indique sa catégorie et sa médaille (attribuée dans la catégorie : deux « Or » possibles). Disqualifiés, forfaits et nageurs en course en fin de liste. Relais : aussi triés au temps.
+- Lignes des nageurs (Mon club, Favoris…) inchangées : catégorie, médaille et place dans la catégorie.
+- Limite : un nageur classé dans deux catégories (open + âge) n'apparaît qu'une fois, avec sa catégorie d'âge.
+- Test : `tests/v40.e2e.test.js`, classement à deux catégories simulé.
