@@ -117,7 +117,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 
 ## v49
 
-- **Étoile flottante** (onglet Compétition, en bas à droite) : ouvre le Suivi directement sur « Favoris ».
+- **Étoile flottante** (onglet Compétition, en bas à gauche) : ouvre le Suivi directement sur « Favoris ».
 - **Nom d'un nageur** (vue Par jour, cartes de course et relayeurs) : ouvre la vue Par nageur sur ce nageur.
 - **Temps de réaction** : celui de chaque relayeur dans les relais du direct (« réac. 0.32 » à côté de son temps ; 1er relayeur = départ). En course individuelle, il était déjà affiché depuis le direct ; il l'est aussi pour un résultat enregistré dans le carnet. swimrankings ne le donne que si la piscine le mesure.
 - **Catégorie à côté du nom** : celle de l'épreuve dans le direct (swimrankings ne donne que des âges : « 15 ans », « 16 ans et + »), déduite de l'âge du nageur avant la course ; sinon son année de naissance (relayeurs : année de naissance). La case « Place » indique aussi la catégorie.
