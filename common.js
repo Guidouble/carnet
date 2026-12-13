@@ -4,7 +4,7 @@
 "use strict";
 (function(root){
 /* Version de l'appli, affichée dans l'en-tête. À augmenter à chaque mise en ligne, avec VERSION dans sw.js (un test vérifie qu'elles concordent). */
-const VERSION=50;
+const VERSION=52;
 const API="https://live.swimrankings.net";
 const SR_STROKE={"1":"FREE","2":"BACK","3":"BREAST","4":"FLY","5":"MEDLEY"};
 /* Statuts 2 et 7 : disqualifié (portent un motif et, le plus souvent, un temps). */
@@ -99,6 +99,16 @@ function myKeys(athletes,mine,fallback){const out=new Set();
 /* Groupes affichés, dans l'ordre : ceux choisis, puis « Autres » (ajouts individuels et nageurs d'un groupe non choisi). Sans document : Regio Élite, Regio Espoir, Autres. */
 const myGroups=mine=>[...new Set([...(mine?(mine.groupes||[]):[ELITE,ESPOIR]).filter(g=>g&&g!=="Autres"),"Autres"])];
 
-const CU={VERSION,swimsToWrite,isoDay,tmo,pool,heatTxt,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
+/* Médaille : swimrankings donne "1"/"2"/"3" (absente sinon), World Aquatics "G"/"S"/"B". Rend la pastille, ou "" sans médaille. */
+const MEDAL={1:["Or","#f6d860"],G:["Or","#f6d860"],2:["Argent","#d9dde0"],S:["Argent","#d9dde0"],3:["Bronze","#e7b98a"],B:["Bronze","#e7b98a"]};
+function medalPill(m){const x=MEDAL[String(m==null?"":m).trim().toUpperCase()];return x?`<span class="pill" style="background:${x[1]};color:#3a2a00">${x[0]}</span>`:""}
+/* Catégorie d'âge swimrankings : un nom s'il y en a un, sinon les âges (« 15 ans », « 16 ans et + ») ; "" pour une catégorie ouverte. */
+function agLabel(g){if(!g)return"";if(g.name&&String(g.name).trim())return String(g.name).trim();const a=+(g.agemin??g.min),b=+(g.agemax??g.max);
+  return a>0&&b>0?(a===b?`${a} ans`:`${a}–${b} ans`):a>0?`${a} ans et +`:b>0?`${b} ans et −`:""}
+/* Catégorie d'une ligne (résultat ou inscription) : son agegroupid, sinon la catégorie de l'épreuve qui contient l'âge du nageur. */
+function agCat(AG,row,evAg,age){AG=AG||{};let g=row&&AG[row.agegroupid];
+  if(!agLabel(g)&&age!=null)g=(evAg||[]).map(i=>AG[i]).find(x=>agLabel(x)&&(+x.agemin<0||+x.agemin<=age)&&(+x.agemax<0||age<=+x.agemax));
+  return agLabel(g)}
+const CU={VERSION,medalPill,agLabel,agCat,swimsToWrite,isoDay,tmo,pool,heatTxt,ELITE,ESPOIR,grpOf,myKeys,myGroups,API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,roundOf,evBefore,meetBest,isPbSwim,waCourse,paint,unpaint};
 root.CU=CU;if(typeof module!=="undefined"&&module.exports)module.exports=CU;
 })(typeof window!=="undefined"?window:globalThis);

@@ -126,3 +126,15 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v50
 
 - Étoile flottante (Compétition, en bas à gauche) : étoile dorée dessinée (SVG), sans rond derrière, avec une ombre légère pour rester visible sur les cartes. Même rendu sur tous les téléphones (le caractère « ★ » dépendait de la police).
+
+## v51
+
+- Suivi : les médailles s'affichaient toutes « Bronze ». swimrankings code la médaille en chiffre (« 1 », « 2 », « 3 », absente sans médaille), le code attendait les lettres de World Aquatics (G/S/B). `CU.medalPill` (common.js) lit les deux ; test dans `tests/common.test.js`.
+
+## v52
+
+- **Suivi : catégorie à côté du nom**, comme dans Compétition (« 15 ans », « 16 ans et + », d'après la catégorie de la course ou l'âge du nageur) ; sinon année de naissance (World Aquatics : année de naissance). La fonction est partagée (`CU.agLabel`, `CU.agCat` dans common.js).
+- Suivi, classement d'une épreuve à plusieurs catégories : le titre de chaque catégorie s'affiche (il cherchait un champ « name » que swimrankings ne donne pas).
+- Suivi « Tous » : les pauses et cérémonies du programme swimrankings (round 11, sans distance) ne s'affichent plus comme une épreuve « NaN », et ne sont plus demandées à chaque rafraîchissement.
+- Tour des données : champs lus comparés aux fichiers réels (swimrankings, compétition 10950 ; World Aquatics, Mondiaux 25 m 2026). Statuts (1 HC, 2 DSQ, 3 forfait non déclaré, 6 forfait déclaré), réaction (« +0,19 »), passages, PB/SB, bassin : conformes. Seuls écarts : médaille (v51), nom de catégorie et pauses (ci-dessus).
+- Test : `tests/v40.e2e.test.js`, Suivi « Mon club » simulé (Or/Argent/rien au 4e, catégorie, « Tous » sans pause).

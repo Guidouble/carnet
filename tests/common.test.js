@@ -128,3 +128,18 @@ test("swimsToWrite : seuls les nageurs dont les résultats du direct ont changé
   assert.deepEqual(CU.swimsToWrite(per,sw,"m","live:1",false),["b","c"]);
   assert.deepEqual(CU.swimsToWrite({...per,a:r(2990)},sw,"m","live:1",true),["a","c"]);
 });
+
+test("medalPill : chiffres swimrankings et lettres World Aquatics, rien sans médaille",()=>{
+  assert.match(CU.medalPill("1"),/Or/);assert.match(CU.medalPill(2),/Argent/);assert.match(CU.medalPill("3"),/Bronze/);
+  assert.match(CU.medalPill("G"),/Or/);assert.match(CU.medalPill("S"),/Argent/);assert.match(CU.medalPill("B"),/Bronze/);
+  for(const m of [undefined,null,"","0",0,"4"])assert.equal(CU.medalPill(m),"");
+});
+
+test("agCat : catégorie par agegroupid, sinon par l'âge dans les catégories de l'épreuve ; open = rien",()=>{
+  const AG={a:{agemin:15,agemax:15},b:{agemin:16,agemax:-1},o:{agemin:-1,agemax:-1}};
+  assert.equal(CU.agCat(AG,{agegroupid:"b"}),"16 ans et +");
+  assert.equal(CU.agCat(AG,{agegroupid:"o"},["o","a","b"],15),"15 ans");
+  assert.equal(CU.agCat(AG,{},["a","b"],17),"16 ans et +");
+  assert.equal(CU.agCat(AG,{},[],null),"");
+  assert.equal(CU.agLabel({name:"Jeunesse"}),"Jeunesse");
+});
