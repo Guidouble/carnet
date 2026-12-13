@@ -4,7 +4,7 @@
    Ce fichier est chargé avant le code du carnet ; ses fonctions ne sont appelées qu'une fois le carnet prêt. */
 "use strict";
 (function(){
-const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt:heatLabel}=CU;
+const{API,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt:heatLabel,agLabel,agCat}=CU;
 {const v=document.getElementById("appVer");if(v)v.textContent=" · v"+CU.VERSION}
 const POLL_MS=30000;
 const SR_GENDER={"1":"M","2":"F","3":"X"};
@@ -114,15 +114,10 @@ function inWindow(st){
   const ts=evs.map(x=>x.time).filter(t=>/^\d{1,2}:\d\d$/.test(t||"")).map(t=>{const[a,b]=t.split(":");return+a*60+ +b});
   const n=new Date(),mn=n.getHours()*60+n.getMinutes();
   return ts.length?mn>=Math.min(...ts)-60&&mn<=Math.max(...ts)+120:mn>=420&&mn<=1320}
-/* Catégorie d'âge swimrankings : un nom s'il y en a un, sinon les âges (« 15 ans », « 16 ans et + ») ; "" pour une catégorie ouverte. */
-function agLabel(g){if(!g)return"";if(g.name&&String(g.name).trim())return String(g.name).trim();const a=+(g.agemin??g.min),b=+(g.agemax??g.max);
-  return a>0&&b>0?(a===b?`${a} ans`:`${a}–${b} ans`):a>0?`${a} ans et +`:b>0?`${b} ans et −`:""}
 /* À côté du nom : catégorie du nageur dans cette épreuve (direct), sinon son année de naissance. e absent (relais) : année de naissance. */
 function cat(m,e,a){const id=L.links[m.id],st=id&&L.sr[id],sa=st&&st.byKey&&st.byKey[a];
   if(sa&&e&&st.events){const f=st.ath[sa.id],se=srEventFor(st,e),r=se&&f&&(f.results||[]).find(x=>String(x.eventid)===String(se.id)),AG=st.agegroups||{};
-    let g=r&&AG[r.agegroupid];
-    if(!agLabel(g)&&se&&f&&f.age!=null)g=(se.agegroups||[]).map(i=>AG[i]).find(x=>agLabel(x)&&(+x.agemin<0||+x.agemin<=f.age)&&(+x.agemax<0||f.age<=+x.agemax));
-    const t=agLabel(g);if(t)return t}
+    const t=agCat(AG,r,se&&se.agegroups,f&&f.age);if(t)return t}
   const y=(sa&&sa.yob)||String((S.athletes[a]||{}).birth||"").slice(0,4);return y?String(y):""}
 function srEventFor(st,e){
   const direct=st.events[e.id];

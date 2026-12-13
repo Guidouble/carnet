@@ -238,6 +238,37 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await tab(A,"tabComp");assert.equal(await A.isVisible("#favFab"),true);await A.evaluate(()=>{C.mode="day";saveC()});
       net.live=null;assert.deepEqual(A.errs,[])});
 
+    await t.test("Suivi « Mon club » : médaille swimrankings en chiffre (1 = Or, 2 = Argent), catégorie à côté du nom ; « Tous » sans les pauses du programme",async()=>{
+      const T=F.today,A0=F.athletes[F.admin[0]],A1=F.athletes[F.admin[1]],A2=F.athletes[F.admin[2]];
+      const ath=(id,a,yob)=>({id,lastname:a.last,firstname:a.first,clubid:"5",yob});
+      const row=(aid,place,medal,t)=>({athleteid:aid,clubid:"5",agegroupid:"201",swimtime:t,place,...(medal?{medal}:{}),heatinfo:{code:"1"},lane:place});
+      net.live=p=>p==="/index.php?Cmd=Meets"?{meetgroups:[{code:"SUI",name:"Suisse",meets:[{id:778,name:"Championnats vaudois",city:"Lausanne",startdate:T,enddate:T,status:1}]}]}
+        :p==="/meets/778/main.json"?{id:"778",name:"Championnats vaudois",city:"Lausanne",startdate:T,enddate:T,course:"2",status:3,lastupdate:"a"}
+        :p==="/meets/778/events.json"?{"1":{id:"1",number:1,distance:"50m",stroke:"2",gender:"2",date:T,time:"09:00",round:"1",agegroups:["201"]},
+            "9":{id:"9",number:0,gender:"0",date:T,time:"12:00",round:"11",agegroups:[],isrelay:false,stylename:""}}
+        :p==="/meets/778/agegroups.json"?{"201":{id:"201",min:"15",max:"15",agemin:15,agemax:15,key:"a1"}}
+        :p==="/meets/778/clubs.json"?[{id:"5",name:"Lausanne Aquatique",shortname:"Lausanne",code:"LA",nation:"SUI"}]
+        :p==="/meets/778/athletes.json"?[ath("21",A0,2011),ath("22",A1,2011),ath("23",A2,2011)]
+        :p==="/meets/778/athletes/21.json"?{age:15,results:[{eventid:"1",...row("21",1,1,"31.00")}]}
+        :p==="/meets/778/athletes/22.json"?{age:15,results:[{eventid:"1",...row("22",2,2,"32.00")}]}
+        :p==="/meets/778/athletes/23.json"?{age:15,results:[{eventid:"1",...row("23",4,0,"34.00")}]}
+        :p==="/meets/778/results/1.json"?{id:"1",status:5,agegroups:[{id:"201",results:[row("21",1,1,"31.00"),row("22",2,2,"32.00"),row("23",4,0,"34.00")]}]}
+        :p==="/meets/778/clubs/5.json"?{id:"5",results:[row("21",1,1,"31.00"),row("22",2,2,"32.00"),row("23",4,0,"34.00")].map(r=>({...r,eventid:"1"}))}
+        :null;
+      await A.evaluate(()=>{localStorage.setItem("sv-meet",'"778"');localStorage.setItem("sv-mode",'"club"');localStorage.removeItem("sv-found")});
+      await A.reload();await tab(A,"tabSuivi");
+      await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svrow .svname").length>=3,null,{timeout:20000});await shot(A,"7-suivi-club-medailles");
+      const rows=await A.evaluate(()=>[...document.querySelectorAll("#viewSuivi .svrow")].filter(r=>r.querySelector(".svname")).map(r=>({n:r.querySelector(".svname").textContent,cat:(r.querySelector(".cat")||{}).textContent||"",txt:r.innerText})));
+      const by=a=>rows.find(r=>r.n.includes(a.last));
+      assert.match(by(A0).txt,/\bOr\b/i);assert.doesNotMatch(by(A0).txt,/Bronze|Argent/i);
+      assert.match(by(A1).txt,/Argent/i);assert.doesNotMatch(by(A1).txt,/Bronze/i);
+      assert.doesNotMatch(by(A2).txt,/\b(Or|Argent|Bronze)\b/i,"4e : pas de médaille");
+      for(const r of rows)assert.equal(r.cat,"15 ans");
+      await A.click('#viewSuivi [data-svmode="all"]');
+      await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svev").length>0,null,{timeout:20000});
+      const all=await A.innerText("#viewSuivi");assert.ok(!/NaN/.test(all),all);assert.equal(await A.evaluate(()=>document.querySelectorAll("#viewSuivi .svev").length),1,"la pause n'est pas une épreuve");
+      await A.click('#viewSuivi [data-svmode="club"]');
+      net.live=null;assert.deepEqual(A.errs,[])});
     await t.test("saisies de compétition (meetx, document commun) faites en même temps sur les deux appareils : aucune n'efface l'autre",async()=>{
       const k="meetx-commun",doc=()=>{const r=rows("meetx").find(x=>x.id===k);return r?JSON.parse(r.json):null};
       await A.evaluate(k=>writeX(k,x=>{x.t["a-100"]=3012}),k);await A.waitForTimeout(800);await synced(A);

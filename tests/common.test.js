@@ -134,3 +134,12 @@ test("medalPill : chiffres swimrankings et lettres World Aquatics, rien sans mé
   assert.match(CU.medalPill("G"),/Or/);assert.match(CU.medalPill("S"),/Argent/);assert.match(CU.medalPill("B"),/Bronze/);
   for(const m of [undefined,null,"","0",0,"4"])assert.equal(CU.medalPill(m),"");
 });
+
+test("agCat : catégorie par agegroupid, sinon par l'âge dans les catégories de l'épreuve ; open = rien",()=>{
+  const AG={a:{agemin:15,agemax:15},b:{agemin:16,agemax:-1},o:{agemin:-1,agemax:-1}};
+  assert.equal(CU.agCat(AG,{agegroupid:"b"}),"16 ans et +");
+  assert.equal(CU.agCat(AG,{agegroupid:"o"},["o","a","b"],15),"15 ans");
+  assert.equal(CU.agCat(AG,{},["a","b"],17),"16 ans et +");
+  assert.equal(CU.agCat(AG,{},[],null),"");
+  assert.equal(CU.agLabel({name:"Jeunesse"}),"Jeunesse");
+});

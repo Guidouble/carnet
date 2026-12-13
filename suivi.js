@@ -5,7 +5,7 @@
    Favoris : collection "follow", document "favs" : { list:{ <id>:{n,club,swrid,yob} } } — id = swrid, sinon nom + année. */
 "use strict";
 (function(){
-const{API,medalPill,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt,isoDay:iso,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
+const{API,medalPill,agLabel,agCat,SR_STROKE,isDq,h,sl,cs,tf,arr,ls,pool,tmo,heatTxt,isoDay:iso,roundOf,meetBest,isPbSwim,waCourse,paint,unpaint}=CU;
 const POLL_MS=30000;
 const SR_GENDER={"1":"Messieurs","2":"Dames","3":"Mixte"};
 const SNAME={FREE:"NL",BACK:"Dos",BREAST:"Brasse",FLY:"Pap",MEDLEY:"4N"};
@@ -229,7 +229,7 @@ async function refreshOne(id,force){const st=stOf(id);
       const fs=await pool(list,6,a=>SRC.file(id,"athletes/"+a.id));list.forEach((a,i)=>{if(fs[i])st.ath[a.id]=fs[i]});
       const ev=new Set();for(const a of list){const f=st.ath[a.id];if(f)for(const r of f.results||[])ev.add(String(r.eventid))}
       for(const e of F.rank)if(e.startsWith(id+"|"))ev.add(e.split("|")[1]);
-      if(F.mode==="all"){const d=F.day||dayOf(st);for(const[e,x]of Object.entries(st.events||{}))if(x&&typeof x==="object"&&x.date===d)ev.add(String(e))}
+      if(F.mode==="all"){const d=F.day||dayOf(st);for(const[e,x]of Object.entries(st.events||{}))if(x&&typeof x==="object"&&x.date===d&&isSwim(x))ev.add(String(e))}
       /* Relais : ceux du jour choisi, ceux cités dans les fichiers des nageurs suivis et, pour « Mon club » / « Clubs », dans le fichier du club. */
       if(F.mode==="club"||F.mode==="other"){const cids=(F.mode==="club"?[myClubOf(st)]:clubsOf(st)).filter(Boolean).map(String).slice(0,6);st.clubF=st.clubF||{};
         const cf=await pool(cids,4,c=>SRC.file(id,"clubs/"+c));cids.forEach((c,i)=>{if(cf[i])st.clubF[c]=cf[i]})}
@@ -283,7 +283,7 @@ function heatIds(st,list){const out=new Set(),td=today(),d=F.day||dayOf(st),ev=e
   const want=(e,s)=>{const x=ev(e);if(x&&typeof x==="object"&&!full(s)&&(x.date===d||x.date>=td))out.add(e)};
   for(const a of list||[]){const f=st.ath[a.id];if(f){for(const r of f.results||[])want(String(r.eventid),r);for(const en of f.entries||[])want(String(en.eventid),en)}}
   for(const e of relayIds(st,list))want(e,null);
-  if(F.mode==="all")for(const[e,x]of Object.entries(st.events||{}))if(x&&typeof x==="object"&&x.date===d)out.add(String(e));
+  if(F.mode==="all")for(const[e,x]of Object.entries(st.events||{}))if(x&&typeof x==="object"&&x.date===d&&isSwim(x))out.add(String(e));
   for(const k of F.rank)if(k.startsWith(st.id+"|"))out.add(k.split("|")[1]);
   return[...out]}
 /* Changement de jour (swimrankings) : relais et listes de départ du nouveau jour, sans relire les fichiers des nageurs. */
@@ -306,6 +306,8 @@ const showEv=x=>!F.hideHeats||roundOf(x)!=="séries";
 const heatBtn=()=>`<button class="cbtn" data-svact="heats" aria-pressed="${!F.hideHeats}">${F.hideHeats?"Séries masquées":"Séries"}</button>`;
 function favBtn(st,a){const on=isFav(a),p={id:favId(a),n:nameOf(a),club:clubName(st,a.clubid),swrid:a.swrid||"",yob:yobOf(a)};
   return`<button class="svstar${on?" on":""}" data-svfav="${h(JSON.stringify(p))}" aria-label="${on?"Retirer des favoris":"Ajouter aux favoris"}">${on?"★":"☆"}</button>`}
+/* À côté du nom, comme dans Compétition : catégorie de l'épreuve (swimrankings), sinon année de naissance. */
+function catOf(st,a,x,src){const f=st.ath[a.id];return(!st.wa&&agCat(st.agegroups,src,x.agegroups,f&&f.age!=null?f.age:a.age))||yobOf(a)}
 function rowHtml(st,it,opt){
   const fi=!!(opt&&opt.fiche),{a,x,r,en}=it,k=st.id+"|"+it.eid+"|"+a.id,open=F.open.has(k),d=parseInt(x.distance,10);
   const club=clubName(st,a.clubid),src=r||en||{},hw=heatOf(st,it.eid,src,a.id),where=whereTxt(hw);
@@ -347,7 +349,7 @@ function rowHtml(st,it,opt){
     return`<div class="svrow${open?" open":""}" data-svopen="${h(k)}"><span class="svpl">${h(pl)}</span><div class="svwho"><b>${d} ${h(SNAME[stroke]||"")}</b>${badges}<small>${sub2}</small>${!(r&&(r.swimtime||r.status))&&refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}
       ${open?`<div class="svdet"><button class="cbtn" data-svfr="${h(fk)}" aria-pressed="${fr}">Classement de l'épreuve ${fr?"▾":"▸"}</button></div>${fr?rankHtml(st,it.eid):""}`:""}`}
   const sub=[F.mode!=="club"&&club?h(club):"",where?`<b class="svhl">${h(where)}</b>`:"",hw.time?h(hw.time):""].filter(Boolean).join(" · ");
-  return`<div class="svrow${open?" open":""}${la?" la":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b class="svname" data-svath="${h(a.id)}">${h(nameOf(a))}</b>${badges}<small>${sub}</small>${refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}`}
+  return`<div class="svrow${open?" open":""}${la?" la":""}" data-svopen="${h(k)}">${favBtn(st,a)}<div class="svwho"><b class="svname" data-svath="${h(a.id)}">${h(nameOf(a))}</b> <span class="muted cat">${h(catOf(st,a,x,src))}</span>${badges}<small>${sub}</small>${refs?`<small>${h(refs)}</small>`:""}</div><div class="svres">${right}</div></div>${det}`}
 function rankHtml(st,eid){
   const R=st.res[eid],x0=st.events[eid]||{};
   if(x0.isrelay)return relayRankHtml(st,eid);
@@ -357,7 +359,7 @@ function rankHtml(st,eid){
   if(!R)return`<div class="svdet muted">Chargement du classement…</div>`;
   if(!hasRows)return`<div class="svdet muted">Pas encore de résultats.</div>`;
   return(R.agegroups||[]).map(g=>{const ok=okRows(g),w=ok[0]?cs(ok[0].swimtime):null,rows=(g.results||[]).slice().sort((a,b)=>(+a.place>0?+a.place:999)-(+b.place>0?+b.place:999)||(a.lk??0)-(b.lk??0));
-    const ag=g.name||(st.agegroups[g.id]||{}).name||"";
+    const ag=agLabel(g.name?g:st.agegroups[g.id]);
     return`<div class="svdet">${ag&&(R.agegroups||[]).length>1?`<div class="sesslbl">${h(ag)}</div>`:""}<table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"><col class="c-g"></colgroup><tbody>${rows.map(x=>{const t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
       const wh=whereTxt(heatOf(st,eid,x,x.athleteid));
       return`<tr${isLA(st,a)?' class="la"':""}><td>${+x.place>0?x.place:"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(x.athleteid,x.nametext||nameOf(a))}<div class="muted" style="font-size:12px">${h(x.clubname||x.clubcode||clubName(st,x.clubid))}${wh?" · "+h(wh):""}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${t!=null&&w!=null&&+x.place>1?gap(t-w):""}</td></tr>`}).join("")}</tbody></table></div>`}).join("")}
@@ -544,10 +546,12 @@ function evHead(st,eid,x,btn){const R=st.res[eid],{legN,count}=relDims(x);
 
 /* « Tous » sur swimrankings : chaque épreuve du jour (relais compris) avec son classement complet, ou sa liste de départ avant la course. */
 /* Jour affiché par défaut : aujourd'hui pendant la compétition, sinon le prochain jour de compétition, sinon le dernier. */
+/* swimrankings met aussi au programme les pauses et cérémonies (round 11, sans distance ni nage) : ce ne sont pas des courses. */
+const isSwim=x=>!!x.isrelay||parseInt(x.distance,10)>0;
 function dayOf(st){const days=[...new Set(Object.values(st.events||{}).filter(x=>x&&typeof x==="object"&&x.date).map(x=>x.date))].sort(),td=today();
   return days.includes(td)?td:days.find(d=>d>=td)||days[days.length-1]||td}
 function allSR(st,v,html){
-  const evs=Object.entries(st.events||{}).filter(([,x])=>x&&typeof x==="object"&&x.date),days=[...new Set(evs.map(([,x])=>x.date))].sort();
+  const evs=Object.entries(st.events||{}).filter(([,x])=>x&&typeof x==="object"&&x.date&&isSwim(x)),days=[...new Set(evs.map(([,x])=>x.date))].sort();
   if(!days.includes(F.day))F.day=days.includes(today())?today():days.find(d=>d>=today())||days[days.length-1];
   html+=`<div class="ctl"><span class="seg dayseg">${days.map(d=>`<button data-svday="${d}" aria-pressed="${d===F.day}">${dshort(d)}</button>`).join("")}</span>${heatBtn()}</div>`;
   if(!evs.some(([,x])=>x.date===F.day&&showEv(x)))html+=`<div class="card empty-state">${F.hideHeats?"Pas de demi-finale ni de finale ce jour-là. Touche « Séries masquées » pour voir les séries.":"Pas d'épreuve ce jour-là."}</div>`;
