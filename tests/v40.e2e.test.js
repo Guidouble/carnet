@@ -275,11 +275,11 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.click('#viewSuivi [data-svmode="all"]');
       await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svev").length>0,null,{timeout:20000});
       await shot(A,"8-suivi-classement-categorie");
-      /* Classement : une seule liste, catégorie par catégorie, place dans la catégorie ; catégorie et médaille sur chaque ligne. */
+      /* Classement : catégorie par catégorie, chacune ouverte par une bannière qui la nomme ; place et médaille dans la catégorie. */
       const rk=await A.evaluate(()=>[...document.querySelectorAll("#viewSuivi .svrk tbody tr")].map(tr=>tr.innerText.replace(/\s+/g," ").trim()));
-      assert.equal(rk.length,4,rk.join("\n"));
-      assert.match(rk[0],/^1 .*\bOr\b.*15 ans.*31\.00/i);assert.match(rk[1],/^4 .*15 ans.*34\.00/i);assert.doesNotMatch(rk[1],/\b(Or|Argent|Bronze)\b/i);
-      assert.match(rk[2],/^1 .*Zoé Rapide.*\bOr\b.*16 ans et \+.*30\.00/i);assert.match(rk[3],/^2 .*Argent.*16 ans et \+.*30\.50/i);
+      assert.equal(rk.length,6,rk.join("\n"));
+      assert.equal(rk[0],"15 ans");assert.match(rk[1],/^1 .*\bOr\b.*31\.00/i);assert.match(rk[2],/^4 .*34\.00/i);assert.doesNotMatch(rk[2],/\b(Or|Argent|Bronze)\b/i);
+      assert.equal(rk[3],"16 ans et +");assert.match(rk[4],/^1 .*Zoé Rapide.*\bOr\b.*30\.00/i);assert.match(rk[5],/^2 .*Argent.*30\.50/i);
       const all=await A.innerText("#viewSuivi");assert.ok(!/NaN/.test(all),all);assert.equal(await A.evaluate(()=>document.querySelectorAll("#viewSuivi .svev").length),1,"la pause n'est pas une épreuve");
       await A.click('#viewSuivi [data-svmode="club"]');
       net.live=null;assert.deepEqual(A.errs,[])});

@@ -151,3 +151,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - **Suivi (Mon club, Favoris, Clubs)** : sans « Classement », les nageurs suivis sont **triés au temps nagé** (toutes catégories), avec catégorie et médaille dans le titre ; puis disqualifiés / forfaits, puis ceux qui n'ont pas encore nagé.
 - **Bouton « Classement »** : comme pour les relais, il **remplace** la liste par le classement complet (nageurs des autres clubs compris), sans liste en dessous. Classement **catégorie par catégorie** (ordre swimrankings), place et écart dans la catégorie, catégorie et médaille sur chaque ligne. Relais : même ordre par catégorie. « Tous » utilise le même classement.
 - Test : `tests/v40.e2e.test.js` (ordre au temps, Classement qui remplace la liste, ordre par catégorie).
+
+## v55
+
+- Suivi, Classement : chaque catégorie commence par une **bannière qui la nomme** (« 15 ans », « 16 ans et + »), en courses individuelles comme en relais. La catégorie n'est plus répétée sur chaque ligne du classement.
