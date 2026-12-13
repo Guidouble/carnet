@@ -122,3 +122,7 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - **Temps de réaction** : celui de chaque relayeur dans les relais du direct (« réac. 0.32 » à côté de son temps ; 1er relayeur = départ). En course individuelle, il était déjà affiché depuis le direct ; il l'est aussi pour un résultat enregistré dans le carnet. swimrankings ne le donne que si la piscine le mesure.
 - **Catégorie à côté du nom** : celle de l'épreuve dans le direct (swimrankings ne donne que des âges : « 15 ans », « 16 ans et + »), déduite de l'âge du nageur avant la course ; sinon son année de naissance (relayeurs : année de naissance). La case « Place » indique aussi la catégorie.
 - Test : `tests/v40.e2e.test.js`, direct simulé (catégorie, réaction en course et en relais, nom → Par nageur, étoile → favoris). 77 tests, tous verts.
+
+## v50
+
+- Étoile flottante (Compétition, en bas à gauche) : étoile dorée dessinée (SVG), sans rond derrière, avec une ombre légère pour rester visible sur les cartes. Même rendu sur tous les téléphones (le caractère « ★ » dépendait de la police).
