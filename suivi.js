@@ -358,18 +358,17 @@ function rankHtml(st,eid){
   if(!hasRows||!(R.agegroups||[]).some(g=>(g.results||[]).some(x=>x.swimtime||x.status||x.live))){const s=startHtml(st,eid);if(s)return s}
   if(!R)return`<div class="svdet muted">Chargement du classement…</div>`;
   if(!hasRows)return`<div class="svdet muted">Pas encore de résultats.</div>`;
-  /* Une seule liste au temps, toutes catégories ; la catégorie et la médaille (attribuée dans la catégorie) sont sur chaque ligne.
+  /* Une seule liste, catégorie par catégorie (ordre swimrankings), place dans la catégorie ; la catégorie et la médaille sont sur chaque ligne.
      shortcut: un nageur classé dans deux catégories (open + âge) n'apparaît qu'une fois, avec sa catégorie d'âge. */
   const seen=new Map();
-  for(const g of R.agegroups||[]){const ag=agLabel(g.name?g:st.agegroups[g.id]);
-    for(const x of g.results||[]){const k=String(x.athleteid??x.id),o=seen.get(k);if(!o||(!o.ag&&ag))seen.set(k,{x,ag})}}
+  (R.agegroups||[]).forEach((g,gi)=>{const ag=agLabel(g.name?g:st.agegroups[g.id]);
+    for(const x of g.results||[]){const k=String(x.athleteid??x.id),o=seen.get(k);if(!o||(!o.ag&&ag))seen.set(k,{x,ag,gi})}});
   const ok=o=>+o.x.place>0&&!isDq(o.x.status)&&cs(o.x.swimtime)!=null;
-  const rows=[...seen.values()].sort((p,q)=>(ok(q)-ok(p))||(ok(p)?cs(p.x.swimtime)-cs(q.x.swimtime):0)||(+p.x.place>0?+p.x.place:999)-(+q.x.place>0?+q.x.place:999)||(p.x.lk??0)-(q.x.lk??0));
-  const w=rows[0]&&ok(rows[0])?cs(rows[0].x.swimtime):null;let rk=0,prev=null;
-  return`<div class="svdet"><table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"><col class="c-g"></colgroup><tbody>${rows.map((o,i)=>{const x=o.x,t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
-      if(ok(o)&&t!==prev){rk=i+1;prev=t}
+  const rows=[...seen.values()].sort((p,q)=>p.gi-q.gi||(ok(q)-ok(p))||(+p.x.place>0?+p.x.place:999)-(+q.x.place>0?+q.x.place:999)||(p.x.lk??0)-(q.x.lk??0));
+  const win={};for(const o of rows)if(ok(o)&&win[o.gi]==null)win[o.gi]=cs(o.x.swimtime);
+  return`<div class="svdet"><table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"><col class="c-g"></colgroup><tbody>${rows.map(o=>{const x=o.x,t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
       const wh=whereTxt(heatOf(st,eid,x,x.athleteid)),pill=medalPill(x.medal);
-      return`<tr${isLA(st,a)?' class="la"':""}><td>${ok(o)?rk:"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(x.athleteid,x.nametext||nameOf(a))}${pill?" "+pill:""}<div class="muted" style="font-size:12px">${[o.ag?`<b>${h(o.ag)}</b>`:"",h(x.clubname||x.clubcode||clubName(st,x.clubid)),wh?h(wh):""].filter(Boolean).join(" · ")}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${ok(o)&&w!=null&&t>w?gap(t-w):""}</td></tr>`}).join("")}</tbody></table></div>`}
+      return`<tr${isLA(st,a)?' class="la"':""}><td>${ok(o)?h(x.place):"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(x.athleteid,x.nametext||nameOf(a))}${pill?" "+pill:""}<div class="muted" style="font-size:12px">${[o.ag?`<b>${h(o.ag)}</b>`:"",h(x.clubname||x.clubcode||clubName(st,x.clubid)),wh?h(wh):""].filter(Boolean).join(" · ")}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${ok(o)&&win[o.gi]!=null&&t>win[o.gi]?gap(t-win[o.gi]):""}</td></tr>`}).join("")}</tbody></table></div>`}
 /* Liste de départ d'une épreuve individuelle : une table par série, triée par ligne. */
 function startHtml(st,eid){const m=hmap(st,eid);if(!m||!m.list.length)return"";
   return m.list.map(ht=>`<div class="svdet"><div class="sesslbl">${h(heatTxt(ht.code,m.total))}${ht.time?" · "+h(ht.time):""}</div><table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"></colgroup><thead><tr><th>Ligne</th><th></th><th>Nageur</th><th class="r">Insc.</th></tr></thead><tbody>${(ht.entries||[]).slice().sort((a,b)=>(+a.lane||99)-(+b.lane||99)).map(e=>{
@@ -428,9 +427,9 @@ function relayHtml(st,eid,x,o,opt){const hl=opt&&opt.hl!=null?String(opt.hl):nul
     <div class="svlegs">${legs||'<span class="muted">Composition pas encore publiée.</span>'}${open&&r.commentdsq?`<div class="lg2" style="color:var(--lane)">${h(r.commentdsq)}</div>`:""}</div></div>`}
 function relayRankHtml(st,eid){const x=st.events[eid],rows=relayRowsOf(st,eid);
   if(!rows.length)return`<div class="svdet muted">${st.res[eid]?"Pas encore d'équipe publiée.":"Chargement…"}</div>`;
-  /* Au temps, toutes catégories confondues (comme les courses individuelles) ; sans temps valable : place, puis série et ligne. */
-  const okT=o=>+o.r.place>0&&!isDq(o.r.status)&&cs(o.r.swimtime)!=null;
-  rows.sort((p,q)=>(okT(q)-okT(p))||(okT(p)?cs(p.r.swimtime)-cs(q.r.swimtime):0)||((+p.r.place>0?+p.r.place:999)-(+q.r.place>0?+q.r.place:999))||String((p.r.heatinfo||{}).code??"").localeCompare(String((q.r.heatinfo||{}).code??""),"fr",{numeric:true})||((+p.r.lane||99)-(+q.r.lane||99)));
+  /* Catégorie par catégorie (comme les courses individuelles), place dans la catégorie ; sans place : série et ligne. */
+  const gs=(st.res[eid]||{}).agegroups||[],gi=o=>o.g?gs.indexOf(o.g):0;
+  rows.sort((p,q)=>(gi(p)-gi(q))||((+p.r.place>0?+p.r.place:999)-(+q.r.place>0?+q.r.place:999))||String((p.r.heatinfo||{}).code??"").localeCompare(String((q.r.heatinfo||{}).code??""),"fr",{numeric:true})||((+p.r.lane||99)-(+q.r.lane||99)));
   return`<div class="card">${rows.map(o=>relayHtml(st,eid,x,o)).join("")}</div>`}
 function head(st){
   const gs=F.groups||[],g=gs.find(x=>x.code===F.nation),here=(g&&g.meets||[]).filter(inWin).sort((a,b)=>a.startdate.localeCompare(b.startdate));
@@ -541,9 +540,11 @@ function render0(){
   const many=sts.length>1,mtag=st=>many?` data-svmeet="${h(st.id)}"`:"",mname=st=>many?`<div class="muted" style="font-size:12px;margin:0 0 2px 2px">${h(st.main.name)}</div>`:"";
   const byEv={};for(const it of its.filter(i=>i.x.date===F.day&&showEv(i.x)))(byEv[it.t.id+"|"+it.eid]=byEv[it.t.id+"|"+it.eid]||{x:it.x,eid:it.eid,st:it.t,list:[]}).list.push(it);
   for(const{x,eid,st,list}of Object.values(byEv)){const rk=F.rank.has(st.id+"|"+eid);
-    list.sort((p,q)=>((+(p.r||{}).place>0?+p.r.place:999)-(+(q.r||{}).place>0?+q.r.place:999))||((p.en||{}).lk??0)-((q.en||{}).lk??0)||nameOf(p.a).localeCompare(nameOf(q.a),"fr"));
+    /* Nageurs suivis au temps nagé (toutes catégories) ; puis disqualifiés / forfaits, puis ceux qui n'ont pas encore nagé. */
+    const tv=it=>{const r=it.r;return r&&+r.place>0&&!isDq(r.status)?cs(r.swimtime):null},done=it=>!!(it.r&&(it.r.swimtime||it.r.status));
+    list.sort((p,q)=>{const a=tv(p),b=tv(q);return(a==null)-(b==null)||(a!=null?a-b:0)||done(q)-done(p)||((p.en||{}).lk??0)-((q.en||{}).lk??0)||nameOf(p.a).localeCompare(nameOf(q.a),"fr")});
     secs.push({x,html:`<section class="svev"${mtag(st)}>${mname(st)}${evHead(st,eid,x,F.mode==="all"?colBtn(st,eid):rankBtn(st,eid))}
-      ${F.mode==="all"&&isCol(st,eid)?"":`<div class="card">${list.map(it=>rowHtml(st,it)).join("")}</div>${rk&&F.mode!=="all"?rankHtml(st,eid):""}`}</section>`})}
+      ${F.mode==="all"&&isCol(st,eid)?"":`<div class="card">${rk&&F.mode!=="all"?rankHtml(st,eid):list.map(it=>rowHtml(st,it)).join("")}</div>`}</section>`})}
   for(const o of rel.filter(o=>o.x.date===F.day&&showEv(o.x))){const st=o.t,rk=F.rank.has(st.id+"|"+o.eid);
     secs.push({x:o.x,html:`<section class="svev"${mtag(st)}>${mname(st)}${evHead(st,o.eid,o.x,F.mode==="all"?colBtn(st,o.eid):rankBtn(st,o.eid))}
       ${F.mode==="all"&&isCol(st,o.eid)?"":rk||F.mode==="all"?relayRankHtml(st,o.eid):`<div class="card">${o.rows.map(r=>relayHtml(st,o.eid,o.x,r)).join("")}</div>`}</section>`})}
