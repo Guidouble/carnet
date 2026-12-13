@@ -114,3 +114,11 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
   - `Store` annonce une écriture tout de suite : une rafale d'écritures ne redessine l'écran qu'une fois.
   - Un seul enregistrement automatique à la fois ; une demande pendant un enregistrement est faite une fois à la fin, avec les derniers résultats.
 - Tests : `tests/common.test.js` (`swimsToWrite`), `tests/v40.e2e.test.js` (30 écritures → 1 redessin, aucune perdue ; échouait avant : 30 redessins). 76 tests, tous verts.
+
+## v49
+
+- **Étoile flottante** (onglet Compétition, en bas à droite) : ouvre le Suivi directement sur « Favoris ».
+- **Nom d'un nageur** (vue Par jour, cartes de course et relayeurs) : ouvre la vue Par nageur sur ce nageur.
+- **Temps de réaction** : celui de chaque relayeur dans les relais du direct (« réac. 0.32 » à côté de son temps ; 1er relayeur = départ). En course individuelle, il était déjà affiché depuis le direct ; il l'est aussi pour un résultat enregistré dans le carnet. swimrankings ne le donne que si la piscine le mesure.
+- **Catégorie à côté du nom** : celle de l'épreuve dans le direct (swimrankings ne donne que des âges : « 15 ans », « 16 ans et + »), déduite de l'âge du nageur avant la course ; sinon son année de naissance (relayeurs : année de naissance). La case « Place » indique aussi la catégorie.
+- Test : `tests/v40.e2e.test.js`, direct simulé (catégorie, réaction en course et en relais, nom → Par nageur, étoile → favoris). 77 tests, tous verts.

@@ -616,5 +616,7 @@ async function pullRefresh(){try{
     el.style.transition="none";el.style.transform=`translate(-50%,${Math.min(dy,130)/2-20}px)`;el.textContent=dy>TH?"Relâcher pour actualiser":"Tirer pour actualiser"},{passive:true});
   addEventListener("touchend",()=>{el.style.transition="";if(y0!=null&&dy>TH){busy=true;el.textContent="Actualisation…";el.style.transform="translate(-50%,10px)";
       pullRefresh().finally(()=>{el.textContent="À jour";setTimeout(()=>{hide();busy=false},700)})}else hide();y0=null;dy=0},{passive:true})}
-window.SUIVI={pull:pullRefresh,render:()=>{watchFavs();render()}};
+window.SUIVI={pull:pullRefresh,render:()=>{watchFavs();render()},
+  /* Étoile de l'onglet Compétition : Suivi directement sur les favoris (fiche nageur refermée). */
+  fav(){F.mode="fav";ls.set("sv-mode","fav");F.manage=false;F.ath=null;const st=F.st[F.meet];if(st&&!st.wa)refresh(true);else if(st)waPbLoad(st,selected(st)).catch(()=>{})}};
 })();
