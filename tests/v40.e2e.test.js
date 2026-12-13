@@ -206,6 +206,38 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
         await new Promise(r=>setTimeout(r,50));off();return n});
       assert.equal(r,1);await synced(A);assert.equal(rows("swims").filter(x=>x.id.startsWith("rafale-")).length,30);assert.deepEqual(A.errs,[])});
 
+    await t.test("Compétition : catégorie à côté du nom, temps de réaction (course et relais), nom → Par nageur, étoile → favoris du Suivi",async()=>{
+      const T=F.today,mKey=T+"-lausanne",A0=F.athletes[F.admin[0]],A1=F.athletes[F.admin[1]],A2=F.athletes[F.admin[2]],A3=F.athletes[F.admin[3]];
+      const ath=(id,a,yob)=>({id,lastname:a.last,firstname:a.first,clubid:"5",yob});
+      net.live=p=>p==="/meets/777/main.json"?{id:777,name:"Championnats vaudois",city:"Lausanne",startdate:T,enddate:F.tomorrow,course:"2",status:3,lastupdate:"a"}
+        :p==="/meets/777/events.json"?{"1":{id:"1",number:"1",distance:"50",stroke:"1",gender:"3",date:T,time:"09:00",round:"1",agegroups:["201","202"]},
+            "103":{id:"103",number:"3",distance:"4x50",stroke:"1",gender:"3",isrelay:true,date:T,time:"10:00",round:"1"}}
+        :p==="/meets/777/agegroups.json"?{"201":{id:"201",min:"15",max:"15",agemin:15,agemax:15},"202":{id:"202",min:"16",max:"-1",agemin:16,agemax:-1}}
+        :p==="/meets/777/athletes.json"?[ath("11",A0,2011),ath("12",A1,2010),ath("13",A2,2011),ath("14",A3,2012)]
+        :p==="/meets/777/athletes/11.json"?{age:15,results:[{eventid:"1",agegroupid:"201",swimtime:"29.50",place:1,reactiontime:"+0,68",heatinfo:{code:"1"},lane:3}]}
+        :p==="/meets/777/athletes/12.json"?{age:16,entries:[{eventid:"1",heatinfo:{code:"1"},lane:4}]}
+        :p==="/meets/777/results/103.json"?{status:3,agegroups:[{id:"301",results:[{id:"r1",clubid:"5",teamnumber:"1",swimtime:"1:50.00",place:1,reactiontime:"+0,71",
+            athletes:[ath("11",A0),ath("12",A1),ath("13",A2),ath("14",A3)].map((x,i)=>({position:i+1,id:x.id,fullname:x.firstname+" "+x.lastname,swimtime:"27.50",...(i?{reactiontime:"+0,3"+i}:{})}))}]}]}
+        :/^\/meets\/777\/athletes\/1[34]\.json$/.test(p)?{age:15}:null;
+      await A.evaluate(k=>{localStorage.setItem("cl-links",JSON.stringify({[k]:"777"}));sessionStorage.setItem("ct-view","comp")},mKey);
+      await A.reload();await A.waitForFunction(()=>document.querySelectorAll("#viewComp .ccard").length>0,null,{timeout:20000});
+      await A.evaluate(()=>{C.mode="day";renderComp()});
+      await A.waitForFunction(()=>/réac\. 0\.32/.test(document.getElementById("viewComp").innerText),null,{timeout:20000});await shot(A,"6-competition-categorie-reaction");
+      const card=k=>A.evaluate(k=>{const c=document.querySelector(`#viewComp .ccard[data-a="${k}"]`);return c?{cat:(c.querySelector("h4 .cat")||{}).textContent||"",txt:c.innerText}:null},k);
+      const c0=await card(F.admin[0]),c1=await card(F.admin[1]),c16=await card(F.admin[16]);
+      assert.equal(c0.cat,"15 ans");assert.match(c0.txt,/Réaction\s+0\.68/i);
+      assert.equal(c1.cat,"16 ans et +","catégorie déduite de l'âge avant la course");
+      assert.equal(c16.cat,F.athletes[F.admin[16]].birth.slice(0,4),"sans direct : année de naissance");
+      const comp=await A.innerText("#viewComp");for(const r of["0.71","0.31","0.32","0.33"])assert.ok(comp.includes("réac. "+r),"réaction relais "+r);
+      /* Nom du nageur → vue Par nageur sur lui. */
+      await A.click(`#viewComp .ccard[data-a="${F.admin[1]}"] h4 [data-goath]`);
+      assert.deepEqual(await A.evaluate(()=>[C.mode,C.ath,document.getElementById("cAth").value]),["ath",F.admin[1],F.admin[1]]);
+      /* Étoile → Suivi, favoris. */
+      assert.equal(await A.isVisible("#favFab"),true);await A.click("#favFab");
+      assert.deepEqual(await A.evaluate(()=>[S.view,localStorage.getItem("sv-mode"),document.getElementById("favFab").hidden]),["suivi",'"fav"',true]);
+      await tab(A,"tabComp");assert.equal(await A.isVisible("#favFab"),true);await A.evaluate(()=>{C.mode="day";saveC()});
+      net.live=null;assert.deepEqual(A.errs,[])});
+
     await t.test("saisies de compétition (meetx, document commun) faites en même temps sur les deux appareils : aucune n'efface l'autre",async()=>{
       const k="meetx-commun",doc=()=>{const r=rows("meetx").find(x=>x.id===k);return r?JSON.parse(r.json):null};
       await A.evaluate(k=>writeX(k,x=>{x.t["a-100"]=3012}),k);await A.waitForTimeout(800);await synced(A);

@@ -527,7 +527,8 @@ $("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(
 function setView(v){if(v==="tests"&&!isAdmin())v="ath";S.view=v;try{sessionStorage.setItem("ct-view",v)}catch(e){}
   for(const[id,n]of[["tabAth","ath"],["tabTests","tests"],["tabComp","comp"],["tabSuivi","suivi"]])$(id).setAttribute("aria-pressed",v===n);
   $("viewAth").hidden=v!=="ath";$("viewTests").hidden=v!=="tests";$("viewComp").hidden=v!=="comp";$("viewSuivi").hidden=v!=="suivi";
-  $("filters").hidden=v==="tests"||v==="comp"||v==="suivi";$("sortWrap").hidden=v!=="ath";render()}
+  $("filters").hidden=v==="tests"||v==="comp"||v==="suivi";$("sortWrap").hidden=v!=="ath";$("favFab").hidden=v!=="comp";render()}
+$("favFab").onclick=()=>{SUIVI.fav();setView("suivi");window.scrollTo(0,0)};
 $("tabAth").onclick=()=>setView("ath");$("tabTests").onclick=()=>setView("tests");$("tabComp").onclick=()=>setView("comp");$("tabSuivi").onclick=()=>setView("suivi");
 
 /* Couleurs de série (graphiques des tests). */
@@ -740,14 +741,14 @@ function indCard(m,e,en,forAth,srcId){
   const c=e.c,p25=c==="SCM"?mppOf(en.a,e.d,e.s,"SCM",m.info.start):null,p50=mppOf(en.a,e.d,e.s,"LCM",m.info.start),ref=c==="SCM"?p25:p50,res=resultOf(en.a,e),lv=LIVE.result(m,e,en.a),eh=en.heat||(lv&&lv.heat)||null,el=en.lane||(lv&&lv.lane)||null;
   const where=[LIVE.heatLabel(eh,lv&&lv.heats),el?`couloir ${el}`:"",lv&&lv.time?lv.time:""].filter(Boolean).join(" · ");
   const head=forAth?`<h4>${evLabel(e)}<small>Épr. ${e.n}${e.r&&e.r!=="TIM"?" · "+roundName(e.r):""}${e.time?" · "+e.time:""}</small></h4>`
-    :`<h4>${esc(en.first)} ${esc(en.last)}<small>${esc(where)}</small></h4>`;
+    :`<h4><span><button type="button" class="lnk" data-goath="${esc(en.a)}">${esc(en.first)} ${esc(en.last)}</button>${(k=>k?` <span class="muted cat">${esc(k)}</span>`:"")(LIVE.cat(m,e,en.a))}</span><small>${esc(where)}</small></h4>`;
   const ec=en.ec&&en.ec!==c?`<small>bassin ${en.ec==="LCM"?"50":"25"} m</small>`:"";
   const pre=e.r==="FIN"?LIVE.prelim(m,e,en.a):null;
   let nums=pre&&pre.swim!=null?`<div><dt>Séries</dt><dd>${fmt(pre.swim)}${pre.place>0?`<small>${pre.place===1?"1er":pre.place+"e"} des séries</small>`:""}</dd></div>`:`<div><dt>Inscription</dt><dd>${en.et?fmt(en.et):"NT"}${ec}</dd></div>`;
   nums+=c==="SCM"?mppCell("MPP 25",p25)+mppCell("MPP 50",p50):mppCell("MPP 50",p50);
   {const l=lastOf(en.a,e.d,e.s,c,m.info.start);nums+=mppCell(`Dernier ${c==="SCM"?"25":"50"}`,l)}
   if(lv&&lv.kind==="res")nums+=LIVE.nums(lv,ref,pre&&pre.swim!=null?pre.swim:en.et,e.r==="FIN");
-  else if(res)nums+=`<div class="res"><dt>Réalisé</dt><dd>${res.st?`<span class="pill dq">${esc(res.st)}</span>`:fmt(res.t)}${!res.st&&ref?`<small>${dSpan(res.t-ref.t,true)} vs MPP</small>`:""}</dd></div>`;
+  else if(res)nums+=`<div class="res"><dt>Réalisé</dt><dd>${res.st?`<span class="pill dq">${esc(res.st)}</span>`:fmt(res.t)}${!res.st&&ref?`<small>${dSpan(res.t-ref.t,true)} vs MPP</small>`:""}</dd></div>${res.rt?`<div><dt>Réaction</dt><dd>${esc(LIVE.fmtRt(res.rt))}</dd></div>`:""}`;
   else if(dns)nums+=`<div class="res"><dt>Réalisé</dt><dd><span class="pill dq">Forfait</span></dd></div>`;
   else if(e.r==="FIN"){const pt=x.t[srcId];if(pt)nums+=`<div><dt>Temps séries</dt><dd>${fmt(pt)}${ref?`<small>${dSpan(pt-ref.t,true)} vs MPP</small>`:""}</dd></div>`}
   else if(fin)nums+=`<div class="res"><dt><label for="rt-${esc(id)}">Temps séries</label></dt><dd><input class="tin rt" id="rt-${esc(id)}" data-nid="${esc(id)}" inputmode="decimal" autocomplete="off" placeholder="0:00.00" value="${man?fmt(man):""}">${man&&ref?`<small>${dSpan(man-ref.t,true)} vs MPP</small>`:""}</dd></div>`;
@@ -765,7 +766,7 @@ function relCard(m,e,en,forAth){
   const c=e.c;const legs=en.legs.filter(l=>!forAth||l.a===forAth);
   const head=forAth?`<h4>Relais ${evLabel(e)}<small>Épr. ${e.n}${e.time?" · "+e.time:""}</small></h4>`:`<h4>${esc(en.team)}<small>${en.heat?"Série "+en.heat:""}${en.lane?" · couloir "+en.lane:""}</small></h4>`;
   const legHtml=legs.map(l=>{const st=legStroke(e,l.pos),p=l.a?mppOf(l.a,e.d,st,c,m.info.start):null;
-    return`<div class="leg"><div class="who"><span><b>${l.pos}.</b> ${forAth?STROKE_LONG[st]:esc(l.first+" "+l.last)+` <span class="muted">${STROKES[st]}</span>`}</span><span class="num muted">MPP ${e.d} ${STROKES[st]} ${p?`<b style="color:var(--fg)">${fmt(p.t)}</b>`:"—"}</span></div>
+    return`<div class="leg"><div class="who"><span><b>${l.pos}.</b> ${forAth?STROKE_LONG[st]:(l.a?`<button type="button" class="lnk" data-goath="${esc(l.a)}">${esc(l.first+" "+l.last)}</button>${(k=>k?` <span class="muted cat">${esc(k)}</span>`:"")(LIVE.cat(m,null,l.a))}`:esc(l.first+" "+l.last))+` <span class="muted">${STROKES[st]}</span>`}</span><span class="num muted">MPP ${e.d} ${STROKES[st]} ${p?`<b style="color:var(--fg)">${fmt(p.t)}</b>`:"—"}</span></div>
       ${l.a?noteBox(nidRel(l.a,e),{...noteMeta(m,e,l.a,"Relais "+evLabel(e)),d:e.d,s:st,leg:l.pos}):""}</div>`}).join("");
   return`<div class="ccard">${head}<dl class="nums"><div><dt>Inscription</dt><dd>${en.et?fmt(en.et):"NT"}</dd></div><div><dt>Équipe</dt><dd style="font-size:15px">${forAth?esc(en.team):en.legs.length+" nageurs"}</dd></div></dl>${legHtml}</div>`}
 
@@ -845,6 +846,7 @@ $("viewComp").addEventListener("click",e=>{
     tg.className="tag"+(nv>0?" plus":nv<0?" minus":"");tg.querySelector("span").textContent=nv>0?" +":nv<0?" −":"";tg.setAttribute("aria-label",`${l} : ${nv>0?"réussi":nv<0?"à travailler":"non noté"}`);
     writeNote(box);return}
   const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.goath){C.mode="ath";C.ath=b.dataset.goath;saveC();renderComp();$("viewComp").scrollIntoView();return}
   if(b.id==="cPrefs")return openPrefs();
   if(b.dataset.cm){C.mode=b.dataset.cm;saveC();renderComp()}
   else if(b.dataset.cd){C.day=b.dataset.cd;renderComp()}
