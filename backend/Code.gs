@@ -78,6 +78,22 @@ function doGet(e) {
       if (t.length < 95000) cache.put(ck, t, /^\/fina\/athletes\//.test(path) ? 21600 : 15);
       return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.JSON);
     }
+    if (p.a === 'ffn') {
+      // Relais liveffn.com (Fédération française) : pages HTML publiques, lues par ffn.js. Seules les pages de résultats et d'engagés sont permises.
+      const path = String(p.p || '');
+      if (!/^(liste_live|liste_entree|resultats|programme)\.php(\?[\w=&%.-]*)?$/.test(path)) return out_({ ok: false, error: 'chemin' });
+      const cache = CacheService.getScriptCache();
+      const ck = 'ffn' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, path));
+      const hit = cache.get(ck);
+      if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+      const r = UrlFetchApp.fetch('https://www.liveffn.com/cgi-bin/' + path, { muteHttpExceptions: true });
+      if (r.getResponseCode() !== 200) return out_({ ok: false, error: 'HTTP ' + r.getResponseCode() });
+      // En-tête, scripts et blancs retirés (page des engagés : ~440 → ~410 ko, ~25 ko compressés en transit).
+      const h = r.getContentText('UTF-8').replace(/<head[\s\S]*?<\/head>|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/\s+/g, ' ');
+      const t = JSON.stringify({ ok: true, h: h });
+      if (t.length < 95000) cache.put(ck, t, /^liste_live/.test(path) ? 600 : 20);
+      return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.JSON);
+    }
     if (p.a === 'pull') {
       const since = Number(p.since || 0), now = Date.now(), docs = [];
       for (const r of rows_(sheet_())) {
@@ -206,4 +222,5 @@ function migrate_() {
 
 function autoriserWA() {
   UrlFetchApp.fetch('https://api.worldaquatics.com/fina/competitions/5052/events');
+  UrlFetchApp.fetch('https://www.liveffn.com/cgi-bin/liste_live.php');
 }

@@ -155,3 +155,11 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 ## v55
 
 - Suivi, Classement : chaque catégorie commence par une **bannière qui la nomme** (« 15 ans », « 16 ans et + »), en courses individuelles comme en relais. La catégorie n'est plus répétée sur chaque ligne du classement.
+
+## v56 — France (liveffn)
+
+- **Suivi : pays « France (liveffn) »**, les compétitions de la Fédération française (liveffn.com) : en cours, à venir et récemment terminées. Même affichage que la Suisse : Mon club, Favoris, Clubs, Tous, classement par catégorie (finales par âge : « 14 ans »…), passages, qualification, médaille des finales A par âge.
+- Recherche automatique des compétitions françaises où tes nageurs ou favoris sont engagés quand le pays France est choisi (comme pour la Suisse).
+- `ffn.js` lit les pages HTML de liveffn (pas d'API publique) et les met au format des fichiers swimrankings : le Suivi n'a pas changé. Tests : `tests/ffn.test.js` (extraits du vrai balisage, noms inventés), `tests/v40.e2e.test.js` (Suivi France de bout en bout), `tests/backend.test.js` (relais).
+- **À faire une fois : recoller `backend/Code.gs` dans l'Apps Script et redéployer** (nouveau relais `?a=ffn` ; liveffn refuse la lecture directe depuis le navigateur). Lancer une fois `autoriserWA` pour autoriser liveffn.com.
+- Limites : relais, listes de départ (série, ligne) et course en direct non lus ; avant la publication des résultats, un engagement est rattaché à la première course de ce nom au programme (si l'épreuve est courue par catégories, peut-être pas la bonne). Si liveffn change ses pages, la lecture casse : mettre à jour `ffn.js`. liveffn indique « reproduction interdite sans autorisation » : l'appli lit pour l'entraîneur, ne republie rien.

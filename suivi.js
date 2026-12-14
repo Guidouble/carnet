@@ -23,18 +23,26 @@ const errMsg=e=>e&&(e.name==="TimeoutError"||e.name==="AbortError")?"pas de rép
 const SRC={
   async get(p){const r=await fetch(API+p,{cache:"no-cache",signal:tmo(15000)});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()},
   meets(){return this.get("/index.php?Cmd=Meets").then(j=>j.meetgroups||[])},
-  file(id,f){return this.get(`/meets/${id}/${f}.json`)},
-  link(id){return`https://live.swimrankings.net/${id}/`}
+  file(id,f){return String(id).startsWith("ffn:")?FFN.file(String(id).slice(4),f):this.get(`/meets/${id}/${f}.json`)},
+  link(id){return String(id).startsWith("ffn:")?`https://www.liveffn.com/cgi-bin/index.php?competition=${String(id).slice(4)}`:`https://live.swimrankings.net/${id}/`}
 };
+/* Relais Apps Script du carnet (?a=wa ou ?a=ffn) : World Aquatics et liveffn refusent la lecture depuis un autre site. */
+async function gas(a,path,ms){const c=typeof Store!=="undefined"&&Store.config&&Store.config();
+  if(!c)throw new Error("connecte d'abord la synchronisation : le relais Apps Script est nécessaire");
+  const r=await fetch(c.url+"?a="+a+"&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store",signal:tmo(ms)});const j=await r.json();
+  if(j&&j.ping)throw new Error("l'Apps Script n'a pas encore ce relais (à mettre à jour)");
+  if(j&&j.ok===false)throw new Error(j.error==="cle"?"clé refusée par l'Apps Script":"relais : "+j.error);return j}
+
+/* ---------- source française : liveffn.com (pages HTML lues par ffn.js, mises au format swimrankings) ---------- */
+const FFN=(()=>{const C={};
+  const get=async(path,ttl)=>{const o=C[path];if(o&&Date.now()-o.at<ttl)return o.h;const j=await gas("ffn",path,45000);
+    for(const[k,v]of Object.entries(C))if(Date.now()-v.at>3600e3)delete C[k];C[path]={at:Date.now(),h:j.h||""};return C[path].h};
+  return typeof FFNP!=="undefined"?FFNP.source(get,today):{meets:async()=>[],file:async()=>null}})();
 
 /* ---------- source internationale : World Aquatics (api.worldaquatics.com) ----------
    Ce serveur refuse les lectures venant d'un autre site : on passe par l'Apps Script du carnet (?a=wa&p=…), qui relaie. */
 const WA={
-  async get(path){const c=typeof Store!=="undefined"&&Store.config&&Store.config();
-    if(!c)throw new Error("connecte d'abord la synchronisation : le relais Apps Script est nécessaire");
-    const r=await fetch(c.url+"?a=wa&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store",signal:tmo(45000)});const j=await r.json();
-    if(j&&j.ping)throw new Error("l'Apps Script n'a pas encore le relais World Aquatics (à mettre à jour)");
-    if(j&&j.ok===false)throw new Error(j.error==="cle"?"clé refusée par l'Apps Script":"relais : "+j.error);return j},
+  get(path){return gas("wa",path,45000)},
   async list(force){if(!force&&F.waList&&Date.now()-F.waAt<60000)return F.waList;
     const j=await this.get(`/fina/results/live?venueDateFrom=${shift(-3)}T00:00:00Z&venueDateTo=${shift(7)}T23:59:00Z`);
     F.waList=(j.content||[]).filter(c=>(c.disciplines||[]).includes("SW"));F.waAt=Date.now();return F.waList},
@@ -154,7 +162,11 @@ function toggleFav(p){const list={...F.favs};if(list[p.id])delete list[p.id];els
   F.favs=list;if(db())db().collection("follow").doc("favs").set({list}).catch(()=>{});render()}
 
 /* ---------- compétitions : liste, recherche de celles où l'on suit quelqu'un ---------- */
-async function groups(){if(F.groups&&Date.now()-F.groupsAt<600000)return F.groups;F.groups=await SRC.meets();F.groupsAt=Date.now();return F.groups}
+/* Compétitions swimrankings, plus la France depuis liveffn (si le relais Apps Script répond ; sinon F.ffnErr, affiché quand la France est choisie). */
+async function groups(){if(F.groups&&Date.now()-F.groupsAt<600000)return F.groups;
+  const[g,f]=await Promise.all([SRC.meets(),FFN.meets().then(m=>(F.ffnErr=null,m),e=>(F.ffnErr=errMsg(e),[]))]);
+  const fra=g.find(x=>x.code==="FRA");if(fra)fra.meets=[...(fra.meets||[]),...f];else g.push({code:"FRA",name:"France (liveffn)",meets:f});
+  F.groups=g;F.groupsAt=Date.now();return F.groups}
 const inWin=x=>x.enddate>=shift(-3)&&x.startdate<=shift(7);
 function nations(){const n=new Set(["SUI",F.nation]);if(typeof S!=="undefined")for(const w of S.swims||[])if(w.meet&&w.meet.nation&&(w.meet.date||"")>=shift(-365))n.add(w.meet.nation);return n}
 /* Une fois toutes les 6 h : compte, pour chaque compétition proche des pays suivis, mes nageurs et mes favoris inscrits. */
@@ -517,7 +529,7 @@ function render0(){
   if(F.nation==="INT"&&!F.waList&&!F.waErr&&!F.waBusy){F.waBusy=true;WA.list().then(()=>{F.waBusy=false;render()},e=>{F.waBusy=false;F.waErr=e.message;render()})}
   let html=head(st);
   if(F.nation==="INT"&&F.waErr&&!F.meet){paint(v,html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}<div style="margin-top:10px"><button class="btn ghost" data-svact="retrywa">Réessayer</button></div></div>`);return}
-  if(!F.meet){paint(v,html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`);return}
+  if(!F.meet){paint(v,html+`<div class="card empty-state">${F.nation==="FRA"&&F.ffnErr?`<b>France (liveffn) indisponible</b>${h(F.ffnErr)}</div><div class="card empty-state">`:""}<b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`);return}
   if(st&&!st.main&&st.err){paint(v,html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`);return}
   if(!st||!st.main){paint(v,html+`<div class="card empty-state"><b>Chargement…</b></div>`);if(!F.busy)refresh(true);return}
   if(F.ath){const fs=F.ath.meet===F.meet?st:groupIds().includes(F.ath.meet)&&F.st[F.ath.meet];if(!fs||!fs.main)F.ath=null;else{paint(v,ficheHtml(fs,bar(fs)));return}}
