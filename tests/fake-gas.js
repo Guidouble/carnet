@@ -30,10 +30,12 @@ module.exports=function fakeGas(keys){
     ContentService:{createTextOutput:text,MimeType:{JSON:"json"}},
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
     Logger:{log(){}},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})},
-    UrlFetchApp:{fetch(){throw new Error("pas de réseau")}},Utilities:{}};
+    /* Réseau simulé : api.fetch(url) rend le texte d'une page (relais liveffn, World Aquatics), sinon « pas de réseau ». */
+    UrlFetchApp:{fetch(u){const t=api.fetch&&api.fetch(u);if(t==null)throw new Error("pas de réseau");return{getResponseCode:()=>200,getContentText:()=>t}}},
+    Utilities:{DigestAlgorithm:{MD5:"md5"},computeDigest:(a,s)=>[...require("node:crypto").createHash(a).update(s).digest()],base64EncodeWebSafe:b=>Buffer.from(b).toString("base64url")}};
   vm.createContext(ctx);vm.runInContext(code+"\n;this.__=({doGet,doPost,migrate_,migrerV40,sheet_});",ctx,{filename:"Code.gs"});
   const G=ctx.__;G.sheet_();
-  return{
+  const api={fetch:null,
     get:params=>JSON.parse(G.doGet({parameter:params}).t),
     post:body=>JSON.parse(G.doPost({postData:{contents:JSON.stringify(body)}}).t),
     migrate:()=>JSON.parse(JSON.stringify(G.migrerV40())),
@@ -41,4 +43,5 @@ module.exports=function fakeGas(keys){
     /* Écrit directement une ligne (état d'avant v40, comme le Sheet actuel). */
     seed(c,id,data,maj){sheet.rows.push([c,id,String(maj||Date.now()),"",JSON.stringify(data)])},
     sheet:()=>sheet};
+  return api;
 };

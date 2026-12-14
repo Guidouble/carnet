@@ -23,18 +23,26 @@ const errMsg=e=>e&&(e.name==="TimeoutError"||e.name==="AbortError")?"pas de rép
 const SRC={
   async get(p){const r=await fetch(API+p,{cache:"no-cache",signal:tmo(15000)});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()},
   meets(){return this.get("/index.php?Cmd=Meets").then(j=>j.meetgroups||[])},
-  file(id,f){return this.get(`/meets/${id}/${f}.json`)},
-  link(id){return`https://live.swimrankings.net/${id}/`}
+  file(id,f){return String(id).startsWith("ffn:")?FFN.file(String(id).slice(4),f):this.get(`/meets/${id}/${f}.json`)},
+  link(id){return String(id).startsWith("ffn:")?`https://www.liveffn.com/cgi-bin/index.php?competition=${String(id).slice(4)}`:`https://live.swimrankings.net/${id}/`}
 };
+/* Relais Apps Script du carnet (?a=wa ou ?a=ffn) : World Aquatics et liveffn refusent la lecture depuis un autre site. */
+async function gas(a,path,ms){const c=typeof Store!=="undefined"&&Store.config&&Store.config();
+  if(!c)throw new Error("connecte d'abord la synchronisation : le relais Apps Script est nécessaire");
+  const r=await fetch(c.url+"?a="+a+"&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store",signal:tmo(ms)});const j=await r.json();
+  if(j&&j.ping)throw new Error("l'Apps Script n'a pas encore ce relais (à mettre à jour)");
+  if(j&&j.ok===false)throw new Error(j.error==="cle"?"clé refusée par l'Apps Script":"relais : "+j.error);return j}
+
+/* ---------- source française : liveffn.com (pages HTML lues par ffn.js, mises au format swimrankings) ---------- */
+const FFN=(()=>{const C={};
+  const get=async(path,ttl)=>{const o=C[path];if(o&&Date.now()-o.at<ttl)return o.h;const j=await gas("ffn",path,45000);
+    for(const[k,v]of Object.entries(C))if(Date.now()-v.at>3600e3)delete C[k];C[path]={at:Date.now(),h:j.h||""};return C[path].h};
+  return typeof FFNP!=="undefined"?FFNP.source(get,today):{meets:async()=>[],file:async()=>null}})();
 
 /* ---------- source internationale : World Aquatics (api.worldaquatics.com) ----------
    Ce serveur refuse les lectures venant d'un autre site : on passe par l'Apps Script du carnet (?a=wa&p=…), qui relaie. */
 const WA={
-  async get(path){const c=typeof Store!=="undefined"&&Store.config&&Store.config();
-    if(!c)throw new Error("connecte d'abord la synchronisation : le relais Apps Script est nécessaire");
-    const r=await fetch(c.url+"?a=wa&k="+encodeURIComponent(c.k)+"&p="+encodeURIComponent(path),{cache:"no-store",signal:tmo(45000)});const j=await r.json();
-    if(j&&j.ping)throw new Error("l'Apps Script n'a pas encore le relais World Aquatics (à mettre à jour)");
-    if(j&&j.ok===false)throw new Error(j.error==="cle"?"clé refusée par l'Apps Script":"relais : "+j.error);return j},
+  get(path){return gas("wa",path,45000)},
   async list(force){if(!force&&F.waList&&Date.now()-F.waAt<60000)return F.waList;
     const j=await this.get(`/fina/results/live?venueDateFrom=${shift(-3)}T00:00:00Z&venueDateTo=${shift(7)}T23:59:00Z`);
     F.waList=(j.content||[]).filter(c=>(c.disciplines||[]).includes("SW"));F.waAt=Date.now();return F.waList},
@@ -154,7 +162,11 @@ function toggleFav(p){const list={...F.favs};if(list[p.id])delete list[p.id];els
   F.favs=list;if(db())db().collection("follow").doc("favs").set({list}).catch(()=>{});render()}
 
 /* ---------- compétitions : liste, recherche de celles où l'on suit quelqu'un ---------- */
-async function groups(){if(F.groups&&Date.now()-F.groupsAt<600000)return F.groups;F.groups=await SRC.meets();F.groupsAt=Date.now();return F.groups}
+/* Compétitions swimrankings, plus la France depuis liveffn (si le relais Apps Script répond ; sinon F.ffnErr, affiché quand la France est choisie). */
+async function groups(){if(F.groups&&Date.now()-F.groupsAt<600000)return F.groups;
+  const[g,f]=await Promise.all([SRC.meets(),FFN.meets().then(m=>(F.ffnErr=null,m),e=>(F.ffnErr=errMsg(e),[]))]);
+  const fra=g.find(x=>x.code==="FRA");if(fra)fra.meets=[...(fra.meets||[]),...f];else g.push({code:"FRA",name:"France (liveffn)",meets:f});
+  F.groups=g;F.groupsAt=Date.now();return F.groups}
 const inWin=x=>x.enddate>=shift(-3)&&x.startdate<=shift(7);
 function nations(){const n=new Set(["SUI",F.nation]);if(typeof S!=="undefined")for(const w of S.swims||[])if(w.meet&&w.meet.nation&&(w.meet.date||"")>=shift(-365))n.add(w.meet.nation);return n}
 /* Une fois toutes les 6 h : compte, pour chaque compétition proche des pays suivis, mes nageurs et mes favoris inscrits. */
@@ -358,7 +370,7 @@ function rankHtml(st,eid){
   if(!hasRows||!(R.agegroups||[]).some(g=>(g.results||[]).some(x=>x.swimtime||x.status||x.live))){const s=startHtml(st,eid);if(s)return s}
   if(!R)return`<div class="svdet muted">Chargement du classement…</div>`;
   if(!hasRows)return`<div class="svdet muted">Pas encore de résultats.</div>`;
-  /* Une seule liste, catégorie par catégorie (ordre swimrankings), place dans la catégorie ; la catégorie et la médaille sont sur chaque ligne.
+  /* Une seule liste, catégorie par catégorie (ordre swimrankings) avec une bannière qui nomme chaque catégorie ; place et médaille dans la catégorie.
      shortcut: un nageur classé dans deux catégories (open + âge) n'apparaît qu'une fois, avec sa catégorie d'âge. */
   const seen=new Map();
   (R.agegroups||[]).forEach((g,gi)=>{const ag=agLabel(g.name?g:st.agegroups[g.id]);
@@ -366,9 +378,9 @@ function rankHtml(st,eid){
   const ok=o=>+o.x.place>0&&!isDq(o.x.status)&&cs(o.x.swimtime)!=null;
   const rows=[...seen.values()].sort((p,q)=>p.gi-q.gi||(ok(q)-ok(p))||(+p.x.place>0?+p.x.place:999)-(+q.x.place>0?+q.x.place:999)||(p.x.lk??0)-(q.x.lk??0));
   const win={};for(const o of rows)if(ok(o)&&win[o.gi]==null)win[o.gi]=cs(o.x.swimtime);
-  return`<div class="svdet"><table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"><col class="c-g"></colgroup><tbody>${rows.map(o=>{const x=o.x,t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
+  return`<div class="svdet"><table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"><col class="c-g"></colgroup><tbody>${rows.map((o,i)=>{const x=o.x,bar=o.ag&&(i===0||rows[i-1].gi!==o.gi)?`<tr class="catrow"><td colspan="5"><div class="catbar">${h(o.ag)}</div></td></tr>`:"",t=cs(x.swimtime),a=st.athletes.find(y=>String(y.id)===String(x.athleteid))||{id:x.athleteid,lastname:x.nametext||"",firstname:"",clubid:x.clubid};
       const wh=whereTxt(heatOf(st,eid,x,x.athleteid)),pill=medalPill(x.medal);
-      return`<tr${isLA(st,a)?' class="la"':""}><td>${ok(o)?h(x.place):"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(x.athleteid,x.nametext||nameOf(a))}${pill?" "+pill:""}<div class="muted" style="font-size:12px">${[o.ag?`<b>${h(o.ag)}</b>`:"",h(x.clubname||x.clubcode||clubName(st,x.clubid)),wh?h(wh):""].filter(Boolean).join(" · ")}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${ok(o)&&win[o.gi]!=null&&t>win[o.gi]?gap(t-win[o.gi]):""}</td></tr>`}).join("")}</tbody></table></div>`}
+      return`${bar}<tr${isLA(st,a)?' class="la"':""}><td>${ok(o)?h(x.place):"—"}</td><td>${favBtn(st,a)}</td><td style="white-space:normal">${nmLink(x.athleteid,x.nametext||nameOf(a))}${pill?" "+pill:""}<div class="muted" style="font-size:12px">${[h(x.clubname||x.clubcode||clubName(st,x.clubid)),wh?h(wh):""].filter(Boolean).join(" · ")}${/^[A-HRQ]$/.test(x.qualcode||"")?" · <b>"+(x.qualcode==="R"?"Réserve":x.qualcode==="Q"?"Qualif.":"Finale "+x.qualcode)+"</b>":""}</div></td><td class="r">${t!=null&&!isDq(x.status)?tf(t):x.live?`<span style="color:var(--good)">${h(x.live)}</span>`:h(RSTAT[x.status]||"—")}</td><td class="r">${ok(o)&&win[o.gi]!=null&&t>win[o.gi]?gap(t-win[o.gi]):""}</td></tr>`}).join("")}</tbody></table></div>`}
 /* Liste de départ d'une épreuve individuelle : une table par série, triée par ligne. */
 function startHtml(st,eid){const m=hmap(st,eid);if(!m||!m.list.length)return"";
   return m.list.map(ht=>`<div class="svdet"><div class="sesslbl">${h(heatTxt(ht.code,m.total))}${ht.time?" · "+h(ht.time):""}</div><table class="splits svrk"><colgroup><col class="c-pl"><col class="c-st"><col><col class="c-t"></colgroup><thead><tr><th>Ligne</th><th></th><th>Nageur</th><th class="r">Insc.</th></tr></thead><tbody>${(ht.entries||[]).slice().sort((a,b)=>(+a.lane||99)-(+b.lane||99)).map(e=>{
@@ -430,7 +442,9 @@ function relayRankHtml(st,eid){const x=st.events[eid],rows=relayRowsOf(st,eid);
   /* Catégorie par catégorie (comme les courses individuelles), place dans la catégorie ; sans place : série et ligne. */
   const gs=(st.res[eid]||{}).agegroups||[],gi=o=>o.g?gs.indexOf(o.g):0;
   rows.sort((p,q)=>(gi(p)-gi(q))||((+p.r.place>0?+p.r.place:999)-(+q.r.place>0?+q.r.place:999))||String((p.r.heatinfo||{}).code??"").localeCompare(String((q.r.heatinfo||{}).code??""),"fr",{numeric:true})||((+p.r.lane||99)-(+q.r.lane||99)));
-  return`<div class="card">${rows.map(o=>relayHtml(st,eid,x,o)).join("")}</div>`}
+  /* Bannière au début de chaque catégorie, qui la nomme. */
+  const lab=o=>o.g?agLabel(o.g.name?o.g:st.agegroups[o.g.id]):"";
+  return`<div class="card">${rows.map((o,i)=>(lab(o)&&(i===0||rows[i-1].g!==o.g)?`<div class="catbar">${h(lab(o))}</div>`:"")+relayHtml(st,eid,x,o)).join("")}</div>`}
 function head(st){
   const gs=F.groups||[],g=gs.find(x=>x.code===F.nation),here=(g&&g.meets||[]).filter(inWin).sort((a,b)=>a.startdate.localeCompare(b.startdate));
   const found=Object.entries(F.found).filter(([k])=>k!=="_at").map(([id,c])=>({id,c,m:gs.flatMap(x=>x.meets||[]).find(y=>String(y.id)===id)})).filter(x=>x.m);
@@ -515,7 +529,7 @@ function render0(){
   if(F.nation==="INT"&&!F.waList&&!F.waErr&&!F.waBusy){F.waBusy=true;WA.list().then(()=>{F.waBusy=false;render()},e=>{F.waBusy=false;F.waErr=e.message;render()})}
   let html=head(st);
   if(F.nation==="INT"&&F.waErr&&!F.meet){paint(v,html+`<div class="card empty-state"><b>International indisponible</b>${h(F.waErr)}<div style="margin-top:10px"><button class="btn ghost" data-svact="retrywa">Réessayer</button></div></div>`);return}
-  if(!F.meet){paint(v,html+`<div class="card empty-state"><b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`);return}
+  if(!F.meet){paint(v,html+`<div class="card empty-state">${F.nation==="FRA"&&F.ffnErr?`<b>France (liveffn) indisponible</b>${h(F.ffnErr)}</div><div class="card empty-state">`:""}<b>Choisis une compétition</b>En haut de la liste : celles où tes nageurs ou tes favoris sont inscrits (recherche dans les pays où tu nages, toutes les 6 h).</div>`);return}
   if(st&&!st.main&&st.err){paint(v,html+`<div class="card empty-state"><b>Compétition non chargée</b>${h(st.err)}<div style="margin-top:10px"><button class="btn ghost" data-svact="now">Réessayer</button></div></div>`);return}
   if(!st||!st.main){paint(v,html+`<div class="card empty-state"><b>Chargement…</b></div>`);if(!F.busy)refresh(true);return}
   if(F.ath){const fs=F.ath.meet===F.meet?st:groupIds().includes(F.ath.meet)&&F.st[F.ath.meet];if(!fs||!fs.main)F.ath=null;else{paint(v,ficheHtml(fs,bar(fs)));return}}
@@ -605,7 +619,8 @@ setInterval(()=>{if(typeof S==="undefined"||S.view!=="suivi"||document.hidden||!
 .svdet{padding:6px 12px 10px;font-size:13px}.svdet .splits td,.svdet .splits th{padding:3px 6px;font-size:13px}.svev{margin-bottom:14px}
 /* Classements et listes de départ : colonnes de largeur fixe, pour que noms et temps soient alignés d'une épreuve à l'autre. */
 .svrk{width:100%;table-layout:fixed}.svrk td,.svrk th{vertical-align:middle}.svrk .c-pl{width:2.6em}.svrk .c-st{width:2.2em}.svrk .c-t{width:4.6em}.svrk .c-g{width:4.4em}
-.svrk td:nth-child(2){padding-left:0;padding-right:0;text-align:center}.svrk td:nth-child(3){overflow-wrap:anywhere}.svev .evh{margin-bottom:6px}`;document.head.appendChild(c)}
+.svrk td:nth-child(2){padding-left:0;padding-right:0;text-align:center}.svrk td:nth-child(3){overflow-wrap:anywhere}.svev .evh{margin-bottom:6px}
+.catbar{background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:13px;letter-spacing:.02em;padding:6px 10px;border-radius:6px;margin:8px 0 2px}.svrk tr.catrow td{padding:0;border:0}`;document.head.appendChild(c)}
 /* Lausanne Aquatique en rouge léger ; série / ligne en gras ; relais (équipe puis relayeurs). */
 {const c=document.createElement("style");c.textContent=`:root{--la-soft:#fbe4e4}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--la-soft:#3d2327}}:root[data-theme="dark"]{--la-soft:#3d2327}

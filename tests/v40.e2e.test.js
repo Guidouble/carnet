@@ -13,6 +13,7 @@ const TYPES={".html":"text/html",".js":"text/javascript",".json":"application/js
 
 test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git absent (appli v39)":false,timeout:240000},async t=>{
   const F=fixture(),gas=fakeGas(K),old=Date.now()-86400000;
+  gas.fetch=u=>net.ffn&&net.ffn(u.replace("https://www.liveffn.com/cgi-bin/",""));
   for(const[c,docs]of Object.entries(F.data))for(const[id,d]of Object.entries(docs))gas.seed(c,id,d,old);
   const srv={root:v39dir};const server=http.createServer((q,r)=>{const p=decodeURIComponent(new URL(q.url,"http://x").pathname);const f=path.join(srv.root,p==="/"?"index.html":p);
     fs.readFile(f,(e,b)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{"Content-Type":TYPES[path.extname(f)]||"application/octet-stream","Cache-Control":"no-store"});r.end(b)})});
@@ -275,14 +276,47 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       await A.click('#viewSuivi [data-svmode="all"]');
       await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svev").length>0,null,{timeout:20000});
       await shot(A,"8-suivi-classement-categorie");
-      /* Classement : une seule liste, catégorie par catégorie, place dans la catégorie ; catégorie et médaille sur chaque ligne. */
+      /* Classement : catégorie par catégorie, chacune ouverte par une bannière qui la nomme ; place et médaille dans la catégorie. */
       const rk=await A.evaluate(()=>[...document.querySelectorAll("#viewSuivi .svrk tbody tr")].map(tr=>tr.innerText.replace(/\s+/g," ").trim()));
-      assert.equal(rk.length,4,rk.join("\n"));
-      assert.match(rk[0],/^1 .*\bOr\b.*15 ans.*31\.00/i);assert.match(rk[1],/^4 .*15 ans.*34\.00/i);assert.doesNotMatch(rk[1],/\b(Or|Argent|Bronze)\b/i);
-      assert.match(rk[2],/^1 .*Zoé Rapide.*\bOr\b.*16 ans et \+.*30\.00/i);assert.match(rk[3],/^2 .*Argent.*16 ans et \+.*30\.50/i);
+      assert.equal(rk.length,6,rk.join("\n"));
+      assert.equal(rk[0],"15 ans");assert.match(rk[1],/^1 .*\bOr\b.*31\.00/i);assert.match(rk[2],/^4 .*34\.00/i);assert.doesNotMatch(rk[2],/\b(Or|Argent|Bronze)\b/i);
+      assert.equal(rk[3],"16 ans et +");assert.match(rk[4],/^1 .*Zoé Rapide.*\bOr\b.*30\.00/i);assert.match(rk[5],/^2 .*Argent.*30\.50/i);
       const all=await A.innerText("#viewSuivi");assert.ok(!/NaN/.test(all),all);assert.equal(await A.evaluate(()=>document.querySelectorAll("#viewSuivi .svev").length),1,"la pause n'est pas une épreuve");
       await A.click('#viewSuivi [data-svmode="club"]');
       net.live=null;assert.deepEqual(A.errs,[])});
+    await t.test("Suivi France (liveffn, via le relais Apps Script) : mes nageurs engagés, résultats séries et finale par âge, médaille, à venir, classement",async()=>{
+      const T=F.today,A0=F.athletes[F.admin[0]],A1=F.athletes[F.admin[1]],U=a=>a.last.toUpperCase()+" "+a.first,dd=T.split("-").reverse().join("/");
+      const MO=["","Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"],[y,mo,d]=T.split("-"),jour=`Lundi ${+d} ${MO[+mo]} ${y}`;
+      const sp=(a,b)=>`<a href="#" class="tooltip">${b}<b id="splitAutre"><table class="split"><tr> <td class="distance">50 m : </td> <td class="split">${a}</td></tr><tr> <td class="distance">100 m : </td> <td class="split">${b.replace(/^00:/,"")}</td></tr></table></b></a>`;
+      const row=(pl,iuf,n,club,cid,t,q="")=>`<tr class="survol"> <td class="place">${pl}</td> <td><a href="x?iuf=${iuf}">${n}</a></td> <td>2011</td> <td>SUI</td> <td> <a href="x?structure=${cid}">${club}</a> </td> <td class="temps">${t}</td> <td class="reaction"></td> <td class="tempsRelayeur"></td> <td class="points">900 pts</td> <td class="qualification">${q}</td> <td class="rem"></td> </tr>`;
+      const pages={"liste_live.php":`<div class="containeur_niveauR"> <div class="dateR"> ${dd} - 40 engagements </div> <div class="information_box"> <div class="competition_nomR"> <a href="https://www.liveffn.com/cgi-bin/index.php?competition=95999">Meeting d'Annemasse</a> </div> <div class="bassinR"> <a href="#">Bassin de 25m</a> </div> <div class="competition_lieuR"> <a href="#">ANNEMASSE</a> </div> </div> </div>`,
+        "liste_live.php?page=recemment_termine":"",
+        "resultats.php?competition=95999&langue=fra":`<div class="titre"> Meeting d'Annemasse - 25 m </div><li>R&eacute;union N&deg; 1 : ${jour}</li>
+          <li><a href="x?competition=95999&langue=fra&go=epreuve&epreuve=82"> <span class="time">09h37</span> - 100 Papillon Messieurs Séries </a></li>
+          <li><a href="x?competition=95999&langue=fra&go=epreuve&epreuve=82"> <span class="time">17h11</span> - 100 Papillon Messieurs Finale A 14 ans </a></li>`,
+        "programme.php?competition=95999&langue=fra":`<legend> R&eacute;union N&deg; 1 : ${jour} </legend><ul><li class="style1"> 200 4 Nages Messieurs Séries </li></ul>`,
+        "liste_entree.php?competition=95999&langue=fra&go=detail&action=participant":[[A0,"101"],[A1,"102"]].map(([a,i])=>`<li class="survol"> <div class="nageur"><a href="x?iuf=${i}">${U(a)}</a></div> <div class="naissance">2011</div> <div class="nationalite">SUI</div> <div class="structure"><a href="x?structure=9001">LAUSANNE AQUATIQUE</a></div> </li>`).join("")
+          +`<li class="survol"> <div class="nageur"><a href="x?iuf=103">DUPONT Léo</a></div> <div class="naissance">2011</div> <div class="nationalite">FRA</div> <div class="structure"><a href="x?structure=192">CN MARSEILLE</a></div> </li>`,
+        "resultats.php?competition=95999&langue=fra&go=epreuve&epreuve=82":`<table><tr><td colspan="11" class="epreuve"> 100 Papillon Messieurs - Finale A 14 ans : 14 ans <span> (${jour} - 17h11)</span></td></tr>${row("1.","103","DUPONT Léo","CN MARSEILLE","192",sp("26.01","00:55.40"))}${row("2.","101",U(A0),"LAUSANNE AQUATIQUE","9001",sp("26.50","00:56.10"))}</table>
+          <table><tr><td colspan="11" class="epreuve"> 100 Papillon Messieurs - Séries <span> (${jour} - 09h37)</span></td></tr>${row("1.","101",U(A0),"LAUSANNE AQUATIQUE","9001",sp("26.20","00:55.90"),"QFA")}${row("2.","103","DUPONT Léo","CN MARSEILLE","192",sp("26.30","00:56.00"),"QFA")}</table>`,
+        "resultats.php?competition=95999&langue=fra&go=detail&action=participant&iuf=101":`<table><tr class="survol"><td> 2e </td><td><a href="x?go=epreuve&epreuve=82">100 Papillon Messieurs Finale A</a></td></tr><tr class="survol"><td> 1er </td><td><a href="x?go=epreuve&epreuve=82">100 Papillon Messieurs Séries</a></td></tr></table>`,
+        "liste_entree.php?competition=95999&langue=fra&go=detail&action=participant&iuf=101":`<table><tr class="survol"><td>100 Papillon Messieurs </td></tr></table>`,
+        "resultats.php?competition=95999&langue=fra&go=detail&action=participant&iuf=102":"",
+        "liste_entree.php?competition=95999&langue=fra&go=detail&action=participant&iuf=102":`<table><tr class="survol"><td>200 4 Nages Messieurs </td></tr></table>`};
+      net.ffn=p=>pages[p]??null;net.live=p=>p==="/index.php?Cmd=Meets"?{meetgroups:[{code:"SUI",name:"Suisse",meets:[]}]}:null;
+      await A.evaluate(()=>{localStorage.setItem("sv-nat",'"FRA"');localStorage.setItem("sv-meet",'"ffn:95999"');localStorage.setItem("sv-mode",'"club"');localStorage.removeItem("sv-found")});
+      await A.reload();await tab(A,"tabSuivi");
+      await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svrow .svname").length>=3,null,{timeout:20000});await shot(A,"9-suivi-france");
+      const v=await A.innerText("#viewSuivi");
+      assert.match(v,/Meeting d'Annemasse/);assert.match(v,/55\.90/);assert.match(v,/56\.10/);assert.match(v,/\bArgent\b/i);assert.match(v,/14 ans/);assert.match(v,/à venir/);
+      assert.ok(!/DUPONT/.test(v),"« Mon club » : seulement mes nageurs");
+      assert.equal(await A.getAttribute('#viewSuivi a[href*="liveffn.com"]',"href"),"https://www.liveffn.com/cgi-bin/index.php?competition=95999");
+      /* Classement des séries : tous les nageurs, dont celui d'un autre club. */
+      const ev='#viewSuivi section.svev:has([data-svrank$="|82-series"])';
+      await A.click(ev+' [data-svrank]');await A.waitForFunction(s=>/DUPONT/.test(document.querySelector(s).innerText),ev,{timeout:20000});
+      await A.click(ev+' [data-svrank]');
+      await A.evaluate(()=>{localStorage.setItem("sv-nat",'"SUI"');localStorage.removeItem("sv-meet")});
+      net.ffn=null;net.live=null;assert.deepEqual(A.errs,[])});
     await t.test("saisies de compétition (meetx, document commun) faites en même temps sur les deux appareils : aucune n'efface l'autre",async()=>{
       const k="meetx-commun",doc=()=>{const r=rows("meetx").find(x=>x.id===k);return r?JSON.parse(r.json):null};
       await A.evaluate(k=>writeX(k,x=>{x.t["a-100"]=3012}),k);await A.waitForTimeout(800);await synced(A);

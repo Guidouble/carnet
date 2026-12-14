@@ -85,3 +85,12 @@ test("update meetx de deux entraîneurs : les cases se fusionnent, null retire u
   g.post({k:K.coach,ops:[{op:"update",c:"meetx",id:"m",data:{dns:{b:1}}}]});
   g.post({k:K.admin,ops:[{op:"update",c:"meetx",id:"m",data:{t:{a:null}}}]});
   assert.deepStrictEqual(pull(g,K.coach).find(d=>d.c==="meetx").data,{t:{a:null},dns:{b:1}})});
+
+test("relais liveffn (?a=ffn) : pages permises seulement, HTML allégé ; clé exigée",()=>{
+  const g=fakeGas();const asked=[];g.fetch=u=>{asked.push(u);return"<html><head><title>x</title></head><body>  <script>alert(1)</script><div class=\"a\">\n  ok </div></body></html>"};
+  const r=g.get({a:"ffn",k:"cle-admin",p:"resultats.php?competition=95431&langue=fra&go=epreuve&epreuve=82"});
+  assert.equal(r.ok,true);assert.equal(r.h,'<html><body> <div class="a"> ok </div></body></html>');
+  assert.deepEqual(asked,["https://www.liveffn.com/cgi-bin/resultats.php?competition=95431&langue=fra&go=epreuve&epreuve=82"]);
+  for(const p of["../etc/passwd","admin.php","resultats.php?x=<script>","https://evil.example/"])assert.deepEqual(g.get({a:"ffn",k:"cle-admin",p}),{ok:false,error:"chemin"},p);
+  assert.equal(g.get({a:"ffn",k:"mauvaise",p:"liste_live.php"}).error,"cle");assert.equal(asked.length,1);
+});
