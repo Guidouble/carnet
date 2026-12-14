@@ -289,7 +289,8 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       const MO=["","Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"],[y,mo,d]=T.split("-"),jour=`Lundi ${+d} ${MO[+mo]} ${y}`;
       const sp=(a,b)=>`<a href="#" class="tooltip">${b}<b id="splitAutre"><table class="split"><tr> <td class="distance">50 m : </td> <td class="split">${a}</td></tr><tr> <td class="distance">100 m : </td> <td class="split">${b.replace(/^00:/,"")}</td></tr></table></b></a>`;
       const row=(pl,iuf,n,club,cid,t,q="")=>`<tr class="survol"> <td class="place">${pl}</td> <td><a href="x?iuf=${iuf}">${n}</a></td> <td>2011</td> <td>SUI</td> <td> <a href="x?structure=${cid}">${club}</a> </td> <td class="temps">${t}</td> <td class="reaction"></td> <td class="tempsRelayeur"></td> <td class="points">900 pts</td> <td class="qualification">${q}</td> <td class="rem"></td> </tr>`;
-      const pages={"liste_live.php":`<div class="containeur_niveauR"> <div class="dateR"> ${dd} - 40 engagements </div> <div class="information_box"> <div class="competition_nomR"> <a href="https://www.liveffn.com/cgi-bin/index.php?competition=95999">Meeting d'Annemasse</a> </div> <div class="bassinR"> <a href="#">Bassin de 25m</a> </div> <div class="competition_lieuR"> <a href="#">ANNEMASSE</a> </div> </div> </div>`,
+      const pages={"liste_live.php":`<div class="containeur_niveauR"> <div class="dateR"> ${dd} - 40 engagements </div> <div class="information_box"> <div class="competition_nomR"> <a href="https://www.liveffn.com/cgi-bin/index.php?competition=95999">Meeting d'Annemasse</a> </div> <div class="bassinR"> <a href="#">Bassin de 25m</a> </div> <div class="competition_lieuR"> <a href="#">ANNEMASSE</a> </div> </div> </div>`
+          +`<div class="containeur_niveauD"> <div class="dateD"> ${dd} - 300 engagements </div> <div class="information_box"> <div class="competition_nomD"> <a href="https://www.liveffn.com/cgi-bin/index.php?competition=95998">Meeting de Marseille</a> </div> <div class="bassinD"> <a href="#">Bassin de 50m</a> </div> <div class="competition_lieuD"> <a href="#">MARSEILLE</a> </div> </div> </div>`,
         "liste_live.php?page=recemment_termine":"",
         "resultats.php?competition=95999&langue=fra":`<div class="titre"> Meeting d'Annemasse - 25 m </div><li>R&eacute;union N&deg; 1 : ${jour}</li>
           <li><a href="x?competition=95999&langue=fra&go=epreuve&epreuve=82"> <span class="time">09h37</span> - 100 Papillon Messieurs Séries </a></li>
@@ -303,13 +304,15 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
         "liste_entree.php?competition=95999&langue=fra&go=detail&action=participant&iuf=101":`<table><tr class="survol"><td>100 Papillon Messieurs </td></tr></table>`,
         "resultats.php?competition=95999&langue=fra&go=detail&action=participant&iuf=102":"",
         "liste_entree.php?competition=95999&langue=fra&go=detail&action=participant&iuf=102":`<table><tr class="survol"><td>200 4 Nages Messieurs </td></tr></table>`};
-      net.ffn=p=>pages[p]??null;net.live=p=>p==="/index.php?Cmd=Meets"?{meetgroups:[{code:"SUI",name:"Suisse",meets:[]}]}:null;
+      const asked=[];net.ffn=p=>(asked.push(p),pages[p]??null);net.live=p=>p==="/index.php?Cmd=Meets"?{meetgroups:[{code:"SUI",name:"Suisse",meets:[]}]}:null;
       await A.evaluate(()=>{localStorage.setItem("sv-nat",'"FRA"');localStorage.setItem("sv-meet",'"ffn:95999"');localStorage.setItem("sv-mode",'"club"');localStorage.removeItem("sv-found")});
       await A.reload();await tab(A,"tabSuivi");
       await A.waitForFunction(()=>document.querySelectorAll("#viewSuivi .svrow .svname").length>=3,null,{timeout:20000});await shot(A,"9-suivi-france");
       const v=await A.innerText("#viewSuivi");
       assert.match(v,/Meeting d'Annemasse/);assert.match(v,/55\.90/);assert.match(v,/56\.10/);assert.match(v,/\bArgent\b/i);assert.match(v,/14 ans/);assert.match(v,/à venir/);
       assert.ok(!/DUPONT/.test(v),"« Mon club » : seulement mes nageurs");
+      /* v57 : la recherche de mes nageurs ne parcourt pas les compétitions liveffn (une centaine par semaine : le relais saturait et l'appli ne répondait plus). */
+      assert.ok(!asked.some(p=>/competition=95998/.test(p)),"autre compétition française lue : "+asked.filter(p=>/95998/.test(p)));
       assert.equal(await A.getAttribute('#viewSuivi a[href*="liveffn.com"]',"href"),"https://www.liveffn.com/cgi-bin/index.php?competition=95999");
       /* Classement des séries : tous les nageurs, dont celui d'un autre club. */
       const ev='#viewSuivi section.svev:has([data-svrank$="|82-series"])';

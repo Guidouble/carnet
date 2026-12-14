@@ -176,7 +176,8 @@ const rosterN=()=>Object.keys(roster()).length;
 async function scan(force){
   const nR=rosterN();if(!nR&&!Object.keys(F.favs).length)return;
   if(!force&&Date.now()-(F.found._at||0)<6*3600e3&&F.found._r===nR)return;
-  const gs=await groups(),nat=nations(),cand=gs.filter(g=>nat.has(g.code)).flatMap(g=>(g.meets||[]).map(m=>({...m,nat:g.code}))).filter(inWin);
+  /* shortcut: compétitions liveffn non parcourues (une centaine par semaine, chacune lue par le relais Apps Script, qui saturait) ; à revoir si l'on veut repérer ses nageurs en France. */
+  const gs=await groups(),nat=nations(),cand=gs.filter(g=>nat.has(g.code)).flatMap(g=>(g.meets||[]).map(m=>({...m,nat:g.code}))).filter(m=>inWin(m)&&!String(m.id).startsWith("ffn:"));
   const out={_at:Date.now(),_r:nR};
   await pool(cand,4,async m=>{const ath=arr(await SRC.file(m.id,"athletes"));let mine=0,fav=0;for(const a of ath){if(isMine(a))mine++;if(isFav(a))fav++}
     if(mine||fav)out[m.id]={mine,fav}});

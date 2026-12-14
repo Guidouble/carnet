@@ -68,3 +68,15 @@ test("liveffn : source au format swimrankings (épreuves, catégorie de finale, 
   const r=await S.file("95431","results/82-series");assert.equal(r.agegroups[0].results.length,2);assert.equal(r.agegroups[0].results[1].status,"6");
   assert.equal(await S.file("95431","heats/82-series"),null);
 });
+test("liveffn : club choisi, fiches lues en parallèle : chaque page demandée une seule fois au relais (v57)",async()=>{
+  const pages={"liste_live.php":LIST,"liste_live.php?page=recemment_termine":"","resultats.php?competition=95431&langue=fra":IDX,"programme.php?competition=95431&langue=fra":PROG,
+    "resultats.php?competition=95431&langue=fra&go=epreuve&epreuve=82":EP,"resultats.php?competition=95431&langue=fra&go=detail&action=participant&iuf=111":ATH,
+    "resultats.php?competition=95431&langue=fra&go=detail&action=participant&iuf=222":ATH.replace(/DE LA TOUR Marie-Anne/g,"DUPONT Léo")};
+  const asked=[],S=P.source(async p=>{asked.push(p);await new Promise(r=>setTimeout(r,20));if(!(p in pages))throw new Error("404 "+p);return pages[p]},()=>"2026-12-18");
+  const fs=await Promise.all(["111","222","111"].map(i=>S.file("95431","athletes/"+i)));
+  assert.equal(fs[0].results.length,2);assert.deepEqual(fs[2],fs[0]);
+  const n=p=>asked.filter(x=>x===p).length;
+  for(const p of["resultats.php?competition=95431&langue=fra","programme.php?competition=95431&langue=fra","resultats.php?competition=95431&langue=fra&go=epreuve&epreuve=82"])assert.equal(n(p),1,p);
+  /* Page en erreur : pas gardée, redemandée à l'appel suivant. */
+  await S.file("95431","athletes/333");await S.file("95431","athletes/333");assert.equal(n("resultats.php?competition=95431&langue=fra&go=detail&action=participant&iuf=333"),2);
+});

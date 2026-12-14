@@ -87,7 +87,9 @@ const evId=(epr,base,round)=>epr?epr+"-"+sl(round):"p-"+sl(base+" "+round);
 /* Source liveffn au format des fichiers swimrankings (main, events, agegroups, athletes, clubs, athletes/<id>, results/<épreuve>).
    get(chemin, durée de cache en ms) rend le HTML d'une page liveffn ; today() la date du jour ("2026-12-14").
    shortcut: relais, listes de départ (série, ligne) et course en direct non lus ; à ajouter si le suivi en France le demande. */
-function source(get,today){const info={};
+function source(get0,today){const info={},fly={};
+  /* Une seule lecture à la fois par page : les fiches de nageurs lues en parallèle demandent toutes l'index et le programme. */
+  const get=(p,t)=>fly[p]||(fly[p]=Promise.resolve().then(()=>get0(p,t)).finally(()=>{delete fly[p]}));
   const ttl=cid=>{const m=info[cid],d=today();return!m?60000:m.enddate<d?3600e3:m.startdate<=d?30000:600000};
   const P=(f,cid,q)=>`${f}.php?competition=${cid}&langue=fra${q||""}`;
   async function meets(){const[a,b]=await Promise.all([get("liste_live.php",600000),get("liste_live.php?page=recemment_termine",600000).catch(()=>"")]);
