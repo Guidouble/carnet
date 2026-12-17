@@ -85,6 +85,9 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       /* v58 : Tests réordonné (4 × 400 : Espoir d'abord) et sélecteur du 400 saisi ; tout ce que v39 affichait y est encore. */
       const strip=o=>({...o,comp:undefined,tests:undefined});assert.deepEqual(strip(S40),strip(S39));
       /* v60 : saisie du 4 × 400 en un tableau par 400, passages 100 et 300 ajoutés : chaque titre v39 reste, les lignes de titres changent. */
+      /* v60 : l'onglet Tests nomme les nageurs « Prénom N. ». */
+      const short=await A.evaluate(()=>Object.values(S.athletes).map(a=>[a.first+" "+a.last,shortName(a)]).sort((x,y)=>y[0].length-x[0].length));
+      S39.tests=short.reduce((t,[f,n])=>t.split(f).join(n),S39.tests);
       for(const l of S39.tests.split("\n"))for(const c of /PASSAGE 200|^NAGEUR\t400 N°/.test(l)?l.split("\t"):[l])assert.ok(S40.tests.includes(c),"Tests v39 : "+c);
       assert.ok(S40.fiches.every(f=>!f.includes("Team Manager")));
       assert.deepEqual(A.errs,[])});

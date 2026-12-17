@@ -230,6 +230,9 @@ function setStatus(t,bad){T.status=t;const el=$("tStatus");if(el){el.textContent
 /* « Tous » : le groupe qui fait d'habitude ce test d'abord (4 × 400 = Espoir, 600 = Élite, comme le profil vitesse / endurance). */
 function testRoster(type){const g=rosterList(),o=type==="t400"?[ESPOIR,ELITE]:[ELITE,ESPOIR];return(T.group==="all"?[...g[o[0]],...g[o[1]],...g.Autres]:g[T.group]||[])}
 const narrow=()=>matchMedia("(max-width:640px)").matches;
+/* Onglet Tests : « Prénom N. » (nom complet si un autre nageur a le même prénom et la même initiale). */
+const ini=a=>(a.last||"").trim().charAt(0).toUpperCase();
+const shortName=a=>!ini(a)?a.first:Object.values(S.athletes).some(b=>b.first===a.first&&b.last!==a.last&&ini(b)===ini(a))?`${a.first} ${a.last}`:`${a.first} ${ini(a)}.`;
 /* Écarts : négatif = plus rapide (vert), positif = plus lent (orange). */
 function dSpan(d,small){if(d==null||Number.isNaN(d))return"";const c=d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)";
   return`<span class="dlt" style="color:${c}${small?";font-size:11px":""}">${d<0?"−":d>0?"+":"±"}${fmt(Math.abs(d))}</span>`}
@@ -276,7 +279,7 @@ function lastPairs(type,rows,has){
   return{B:r.B,list}}
 const cmpHead=B=>`<section class="cmp"><h3 class="sh">Dernier test vs précédent <span class="muted" style="font-weight:500;font-size:15px">· ${fmtDate(B.date)} · ${B.course==="LCM"?"50 m":"25 m"}</span></h3>`;
 const cmpNone=`<div class="card empty-state">Aucun nageur de ce groupe n'a encore de test précédent à comparer.</div></section>`;
-const nameCell=x=>`<td class="ev">${esc(x.a.first)} ${esc(x.a.last)}<div class="pc">${x.own?"test du "+fmtDate(x.L.date)+" · ":""}préc. ${fmtDate(x.A.date)}</div></td>`;
+const nameCell=x=>`<td class="ev">${esc(shortName(x.a))}<div class="pc">${x.own?"test du "+fmtDate(x.L.date)+" · ":""}préc. ${fmtDate(x.A.date)}</div></td>`;
 function lastBlock(type,rows){
   if(type==="t400")return cmp400(rows);if(type==="t600")return cmp600(rows);return cmp25(rows)}
 function cmp400(rows){
@@ -291,7 +294,7 @@ function cmp400(rows){
       <td class="r"><span class="muted">${pa??"—"}/3 →</span> ${pb??"—"}/3</td>
       <td class="r"><span class="muted">${mean4(ea)?pace100(mean4(ea),400):"—"} →</span> <span class="time">${mean4(eb)?pace100(mean4(eb),400):"—"}</span><div>${mean4(ea)&&mean4(eb)?cmpArrow(Math.round(mean4(ea)/4),Math.round(mean4(eb)/4),"lower"):""}</div></td>
       <td>${pillOf(statusOf(ea,eb))}</td></tr>`}).join("")}</tbody></table></div>
-    <div class="legend">Chaque nageur de la dernière séance est comparé à son 4 × 400 précédent (date sous le nom). Profil : les 4 temps, plus haut = plus rapide ; gris pointillé = précédent, bleu = dernier. Statut : <b>Progrès</b> = dernier 400 au moins 1 s plus rapide ; <b>Gestion seule</b> = dernier 400 stable (± 1 s) mais au moins 5 s d'accélération en plus ; <b>À revoir</b> = dernier 400 plus lent d'au moins 1 s. ▲ = le nageur a ralenti du 1er au 4e. Allure moy. /100 = moyenne des quatre 400 ramenée au 100 m.</div></section>`;
+    <div class="legend"><b>Progrès</b> : dernier 400 plus rapide d'au moins 1 s · <b>Gestion seule</b> : stable, mais mieux étagé · <b>À revoir</b> : plus lent d'au moins 1 s.</div></section>`;
   return h}
 function status600(ea,eb){if(!ea.t||!eb.t)return null;const d=ea.t-eb.t,sa=spread600(ea),sb=spread600(eb);
   if(d>=STEP_MIN)return["Progrès","var(--good)","var(--good-soft)"];
@@ -308,7 +311,7 @@ function cmp600(rows){
       <td class="r"><span class="muted">${sa!=null?fmt(sa):"—"} →</span> ${sb!=null?fmt(sb):"—"}<div>${cmpArrow(sa,sb,"lower")}</div></td>
       <td class="r"><span class="muted">${ea.t?pace100(ea.t,600):"—"} →</span> <span class="time">${eb.t?pace100(eb.t,600):"—"}</span><div>${ea.t&&eb.t?cmpArrow(Math.round(ea.t/6),Math.round(eb.t/6),"lower"):""}</div></td>
       <td>${pillOf(status600(ea,eb))}</td></tr>`}).join("")}</tbody></table></div>
-    <div class="legend">Chaque nageur de la dernière séance est comparé à son 600 précédent (date sous le nom). Profil : les trois 200, plus haut = plus rapide ; gris pointillé = précédent, bleu = dernier. Statut : <b>Progrès</b> = 600 au moins 1 s plus rapide ; <b>Plus régulier</b> = temps stable (± 1 s) mais écart max–min réduit d'au moins 1 s ; <b>À revoir</b> = 600 plus lent d'au moins 1 s.</div></section>`;
+    <div class="legend"><b>Progrès</b> : 600 plus rapide d'au moins 1 s · <b>Plus régulier</b> : stable, écart réduit · <b>À revoir</b> : plus lent d'au moins 1 s.</div></section>`;
   return h}
 /* 25 m : comparaison nage par nage. Pour chaque nage, dernière séance où elle a été testée ;
    chaque nageur est comparé à son temps précédent sur la même nage, le même départ et le même bassin. */
@@ -326,9 +329,9 @@ function cmp25(rows){
     const [le,lp]=st==="BACK"?["Poussée","Départ"]:["Eau","Plot"];
     h+=`<section class="cmp" style="margin-top:14px"><h3 class="sh">${lbl} <span class="muted" style="font-weight:500;font-size:15px">· dernier test ${fmtDate(B.date)} · ${B.course==="LCM"?"50 m":"25 m"} · ${list.length} nageur(s)</span></h3>
       <div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">${le}</th><th class="r">${lp}</th><th class="r x">Gain du départ</th></tr></thead><tbody>${
-      list.map(x=>`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}${x.L!==B?`<div class="pc">test du ${fmtDate(x.L.date)}${x.L.course!==B.course?" · "+(x.L.course==="LCM"?"50 m":"25 m"):""}</div>`:""}</td>${cell(x,fe,x.pe)}${cell(x,fp,x.pp)}<td class="r">${x.e[fe]&&x.e[fp]?dSpan(x.e[fp]-x.e[fe]):""}</td></tr>`).join("")}</tbody></table></div></section>`}
+      list.map(x=>`<tr><td class="ev">${esc(shortName(x.a))}${x.L!==B?`<div class="pc">test du ${fmtDate(x.L.date)}${x.L.course!==B.course?" · "+(x.L.course==="LCM"?"50 m":"25 m"):""}</div>`:""}</td>${cell(x,fe,x.pe)}${cell(x,fp,x.pp)}<td class="r">${x.e[fe]&&x.e[fp]?dSpan(x.e[fp]-x.e[fe]):""}</td></tr>`).join("")}</tbody></table></div></section>`}
   if(!h)return"";
-  return`<h3 class="sh" style="margin-top:18px">Dernier test vs précédent, par nage</h3>`+h+`<div class="legend">Pour chaque nage : dernière séance où elle a été testée. Sous chaque temps, en petit : temps précédent du nageur sur la même nage, le même départ et le même bassin, sa date et l'écart (vert = plus rapide). Gain du départ = ${"plot − eau"} (dos : départ − poussée). Au chrono manuel, un écart de moins de 0.1–0.2 s n'est pas interprétable.</div>`}
+  return`<h3 class="sh" style="margin-top:18px">Dernier test vs précédent, par nage</h3>`+h+`<div class="legend">En petit : temps précédent (même nage, départ et bassin). Au chrono manuel, moins de 0.2 s d'écart ne compte pas.</div>`}
 /* ---------- profil vitesse / endurance ----------
    Vitesse de sprint : 25 m NL départ plot. Vitesse d'endurance : 600 NL complet (Regio Élite) ou dernier 400 du 4 × 400 (Regio Espoir).
    Chaque test d'endurance est associé au 25 m du même nageur le plus proche dans le temps, à 6 semaines au plus. */
@@ -357,15 +360,15 @@ function renderProfil(v,h){
     h+=`<div class="card tblwrap" style="margin-top:12px"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">25 m plot</th><th class="r">${grp===ELITE?"600 NL":"Dernier 400"}</th><th class="r">Indice</th><th class="x">Évolution depuis le test précédent</th></tr></thead><tbody>${
       withP.sort((x,y)=>y.pairs.at(-1).idx-x.pairs.at(-1).idx).map(x=>{const c=x.pairs.at(-1),p=x.pairs.at(-2);
         const pct=(n,o)=>{const d=100*(n-o)/o;return`<span class="dlt" style="color:${d>0?"var(--good)":d<0?"var(--lane)":"var(--muted)"}">${d>0?"+":d<0?"−":"±"}${Math.abs(d).toFixed(1)} %</span>`};
-        return`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}</td>
+        return`<tr><td class="ev">${esc(shortName(x.a))}</td>
         <td class="r"><span class="time">${fmt(c.st)}</span><div class="pc">${c.vs.toFixed(2)} m/s · ${fmtDate(c.sdate)}</div></td>
         <td class="r"><span class="time">${fmt(c.et)}</span><div class="pc">${c.ve.toFixed(2)} m/s · ${fmtDate(c.date)}</div></td>
         <td class="r"><b>${(100*c.idx).toFixed(1)} %</b>${p?`<div class="pc">avant ${(100*p.idx).toFixed(1)} %</div>`:""}</td>
         <td>${p?`vitesse ${c.sdate===p.sdate?'<span class="muted">même 25 m</span>':pct(c.vs,p.vs)} · endurance ${pct(c.ve,p.ve)}<div class="pc">${profileVerdict(p,c)}</div>`:'<span class="muted">premier profil</span>'}</td></tr>`}).join("")}</tbody></table></div>`;
     const orph=list.filter(x=>x.orphans.length&&!x.pairs.length);
-    if(orph.length)h+=`<div class="legend">Sans 25 m plot à moins de 6 semaines : ${orph.map(x=>esc(x.a.first+" "+x.a.last)).join(", ")}.</div>`;
+    if(orph.length)h+=`<div class="legend">Sans 25 m plot à moins de 6 semaines : ${orph.map(x=>esc(shortName(x.a))).join(", ")}.</div>`;
     h+=`</section>`}
-  h+=`<div class="legend">Indice = vitesse d'endurance ÷ vitesse sur 25 m. Plus il est haut, plus le profil est endurant ; plus il est bas, plus il est orienté vitesse. C'est un repère de profil, pas un classement : compare chaque nageur à lui-même. Au chrono manuel (0.1 s sur ~14 s), un écart d'indice inférieur à 1–2 points n'est pas interprétable. Les deux groupes n'utilisent pas le même test d'endurance : ne compare pas un Elite à un Espoir.</div>`;
+  h+=`<div class="legend">Indice = vitesse d'endurance ÷ vitesse sur 25 m : plus haut = plus endurant. Compare un nageur à lui-même, jamais un Élite à un Espoir.</div>`;
   v.innerHTML=h;bindTests();
 }
 function profileVerdict(p,c){const dv=(c.vs-p.vs)/p.vs,de=(c.ve-p.ve)/p.ve,t=0.01;
@@ -391,12 +394,12 @@ function profilChart(list){const id="pch"+(++pcN);
     for(let j=1;j<ps.length;j++){const ax=X(ps[j-1].vs),ay=Y(ps[j-1].ve),bx=X(ps[j].vs),by=Y(ps[j].ve),L=Math.hypot(bx-ax,by-ay)||1,k=Math.max(0,(L-9)/L);
       svg+=`<line x1="${ax}" y1="${ay}" x2="${(ax+(bx-ax)*k).toFixed(1)}" y2="${(ay+(by-ay)*k).toFixed(1)}" stroke="${c}" stroke-width="2" marker-end="url(#${id}a)"/>`}
     ps.forEach((p,j)=>{const last=j===ps.length-1,ti=tips.length;
-      tips.push(`<b>${esc(x.a.first)} ${esc(x.a.last)}</b><br>25 m : ${fmt(p.st)} (${p.vs.toFixed(2)} m/s) · ${fmtDate(p.sdate)}<br>${esc(x.endLabel)} : ${fmt(p.et)} (${p.ve.toFixed(2)} m/s) · ${fmtDate(p.date)}<br>Indice : <b>${(100*p.idx).toFixed(1)} %</b>`);
+      tips.push(`<b>${esc(shortName(x.a))}</b><br>25 m : ${fmt(p.st)} (${p.vs.toFixed(2)} m/s) · ${fmtDate(p.sdate)}<br>${esc(x.endLabel)} : ${fmt(p.et)} (${p.ve.toFixed(2)} m/s) · ${fmtDate(p.date)}<br>Indice : <b>${(100*p.idx).toFixed(1)} %</b>`);
       svg+=`<circle class="pt" data-t="${ti}" cx="${X(p.vs).toFixed(1)}" cy="${Y(p.ve).toFixed(1)}" r="${last?6:4}" fill="${last?c:"var(--surface)"}" stroke="${c}" stroke-width="2"/>`});
     const l=ps.at(-1);svg+=`<text x="${X(l.vs)+9}" y="${Y(l.ve)+4}" style="fill:${c};font-weight:600">${esc(x.a.first)}</text>`});
   svg+=`<text x="${W-M.r}" y="${H-6}" text-anchor="end">Vitesse 25 m NL plot (m/s) → plus rapide</text><text x="${M.l}" y="${M.t-4}" style="font-size:11px">Vitesse d'endurance (m/s) ↑</text></svg>`;
   PCTIPS[id]=tips;
-  return`<div class="profchart" id="${id}" style="position:relative">${svg}</div><div class="legend" style="padding:0 8px 6px">Point plein = dernier test ; la flèche part du test précédent. Vers la droite = plus rapide sur 25 m, vers le haut = plus endurant. Lignes pointillées = indice constant.</div>`;
+  return`<div class="profchart" id="${id}" style="position:relative">${svg}</div><div class="legend" style="padding:0 8px 6px">Point plein = dernier test. À droite = plus rapide, en haut = plus endurant.</div>`;
 }
 function renderResults(v){
   if(T.rtype==="profil"){const h=`<div class="ctl">${modeBar()}<span><label class="l">Test</label><span class="seg" role="group" aria-label="Type de test">${Object.entries(RTYPES).map(([k,l])=>`<button data-rt="${k}" aria-pressed="${T.rtype===k}">${l}</button>`).join("")}</span></span>${groupBar()}</div>`;return renderProfil(v,h)}
@@ -418,7 +421,7 @@ function renderResults(v){
       const avg=i=>{const v=list.map(x=>x.e["r"+i]).filter(Boolean);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null};
       const ga=[1,2,3,4].map(avg);
       h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}<th class="r x">Accélération 1→4</th><th class="r x">Paliers</th><th class="r x">Allure moy. /100</th></tr></thead><tbody>${
-        list.map(({k,a,e})=>`<tr><td class="ev">${esc(a.first)} ${esc(a.last)}</td>${[1,2,3,4].map(i=>{const t=e["r"+i],pr=e["r"+(i-1)];
+        list.map(({k,a,e})=>`<tr><td class="ev">${esc(shortName(a))}</td>${[1,2,3,4].map(i=>{const t=e["r"+i],pr=e["r"+(i-1)];
             return`<td class="r"><span class="time">${t?fmt(t):"—"}</span>${i>1&&t&&pr?`<div>${stepSpan(pr,t,true)}</div>`:""}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${range100(e,i)?`<div class="pc">${range100(e,i)}</div>`:half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol${e["h"+i]!=null?" · "+e["h"+i]:""}</div>`:e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`}).join("")}
             <td class="r">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td><td class="r">${palierSpan(e)}</td><td class="r time">${mean4(e)?pace100(mean4(e),400):"—"}</td></tr>`).join("")}
         <tr class="foot"><td>Moyenne du groupe</td>${ga.map((t,i)=>`<td class="r">${t?fmt(t):"—"}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${i&&t&&ga[i-1]?`<div>${stepSpan(ga[i-1],t,true)}</div>`:""}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td><td class="r">${(()=>{const m=avgOf(list.map(x=>mean4(x.e)));return m?pace100(m,400):"—"})()}</td></tr></tbody></table></div>`;
@@ -427,7 +430,7 @@ function renderResults(v){
       const timeCell=d=>d?`<span class="time">${fmt(d.t)}</span>${d.d<600?`<div class="pc">sur ${d.d} m</div>`:""}`:"—";
       h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">Temps</th><th class="r">Allure /100</th><th class="r">Écart max–min</th><th class="x">Tranches</th><th class="r x">vs test préc.</th></tr></thead><tbody>${
         list.map(x=>{const d=done600(x.e),sg=spreadSeg(x.e),p=prevOf(s,x.k),psp=p?spread600(p.entries[x.k]):null;
-          return`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}${d&&d.d<600?`<div>${unfinished600(x.e)}</div>`:""}</td><td class="r">${timeCell(d)}</td>
+          return`<tr><td class="ev">${esc(shortName(x.a))}${d&&d.d<600?`<div>${unfinished600(x.e)}</div>`:""}</td><td class="r">${timeCell(d)}</td>
           <td class="r time">${d?pace100(d.t,d.d):"—"}</td><td class="r">${sg?sp600Span(sg)+`<div class="pc">entre les ${sg.d}</div>`:"—"}</td><td class="tw">${tranchesHtml(x.e)}</td>
           <td class="r tw">${x.sp!=null&&psp!=null?`<span class="dlt" style="color:${x.sp<psp?"var(--good)":x.sp>psp?"var(--lane)":"var(--muted)"}">${x.sp<psp?"plus régulier":x.sp>psp?"moins régulier":"identique"}</span><div class="pc">écart des 200 : ${fmt(x.sp)}, avant ${fmt(psp)} (${fmtDate(p.date)})</div>`:'<span class="muted">—</span>'}</td></tr>`}).join("")}${(()=>{
           const row=(lbl,sub)=>{if(!sub.length)return"";const ds=sub.map(x=>done600(x.e)).filter(Boolean),same=ds.length&&ds.every(d=>d.d===ds[0].d);
@@ -442,11 +445,11 @@ function renderResults(v){
       const NG0=NG,cols=NG.flatMap(([st,l])=>[[st+"_eau",st],[st+"_plot",st]]);
       const best=f=>{const v=present.map(([k])=>E[k][f]).filter(Boolean);return v.length?Math.min(...v):null};const B=Object.fromEntries(cols.map(([f])=>[f,best(f)]));
       for(const NG of narrow()?NG0.map(x=>[x]):[NG0])h+=`<div class="card tblwrap tcard"><table class="rtab"><thead><tr><th rowspan="2">Nageur</th>${NG.map(([,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr><tr>${NG.map(([st])=>st==="BACK"?`<th class="r sub">Poussée</th><th class="r sub">Départ</th>`:`<th class="r sub">Eau</th><th class="r sub">Plot</th>`).join("")}</tr></thead><tbody>${
-        present.filter(([k])=>NG.some(([st])=>E[k][st+"_eau"]||E[k][st+"_plot"])).map(([k,a])=>{const e=E[k];return`<tr><td class="ev">${esc(a.first)} ${esc(a.last)}</td>${NG.map(([st])=>{const w=e[st+"_eau"],p=e[st+"_plot"];
+        present.filter(([k])=>NG.some(([st])=>E[k][st+"_eau"]||E[k][st+"_plot"])).map(([k,a])=>{const e=E[k];return`<tr><td class="ev">${esc(shortName(a))}</td>${NG.map(([st])=>{const w=e[st+"_eau"],p=e[st+"_plot"];
           return`<td class="r${w&&w===B[st+"_eau"]?" pbc":""}">${w?fmt(w):"—"}</td><td class="r${p&&p===B[st+"_plot"]?" pbc":""}">${p?fmt(p):"—"}${w&&p?`<div>${dSpan(p-w,true)}</div>`:""}</td>`}).join("")}</tr>`}).join("")}</tbody></table></div>`;
     }
     h+=`</section>`}
-  h+=`<div class="legend">${type==="t400"?"Sous chaque 400 : ▼ secondes gagnées sur le 400 précédent (vert), ▲ secondes perdues (orange) ; puis allure moyenne /100 du 400 et, si au moins deux 100 ont été chronométrés (passages 100, 200, 300), le 100 le plus rapide et le plus lent. Accélération 1→4 : secondes gagnées entre le premier et le dernier 400 ; plus c\u2019est grand, mieux le test est réussi. Paliers : nombre de 400 nagés au moins 1 s plus vite que le précédent (3/3 = progression complète). Classement par temps du dernier 400.":type==="t600"?"Tranches : temps de chaque 100 (ou de chaque 200 si seuls les passages 200 et 400 ont été pris) ; à côté, écart avec la première tranche. Écart max–min : différence entre la tranche la plus rapide et la plus lente ; entre les 100 vert ≤ 1 s, orange > 2.5 s ; entre les 200 vert ≤ 2 s, orange > 5 s. Non terminé : pas de temps du 600 ; temps, allure et écart sur la distance nagée ; jamais comparé à un autre test. vs test préc. : écart entre les 200 comparé à celui du dernier 600 terminé. Classement du plus régulier au moins régulier, les tests non terminés à la fin. Moyennes filles / garçons : selon le sexe de la fiche nageur (entre parenthèses : nombre de nageurs) ; un nageur sans sexe renseigné ne compte que dans la moyenne du groupe.":"En vert : meilleur temps du groupe dans la colonne. Sous le temps plongé : écart avec le départ dans l'eau (gain du départ)."}</div>`;
+  h+=`<div class="legend">${type==="t400"?"▼ gagné / ▲ perdu sur le 400 précédent. Paliers : 400 nagés au moins 1 s plus vite que le précédent.":type==="t600"?"Écart max–min entre les 100 : vert ≤ 1 s, orange > 2.5 s. Un test non terminé n'est jamais comparé.":"En vert : meilleur temps du groupe. Sous le plot : gain du départ."}</div>`;
   v.innerHTML=h;bindTests();
 }
 function renderTests(){
@@ -475,7 +478,7 @@ function renderTests(){
     ${cur.note?`<p class="muted" style="margin:-4px 0 10px">${esc(cur.note)}</p>`:""}`;
   const E=cur.entries||{},rows=testRoster(cur.type);
   const inp=(k,f,ph)=>{const val=E[k]?.[f];const kind=fieldKind(f);return`<input class="tin${kind!=="time"?" small":""}" inputmode="decimal" autocomplete="off" id="ti-${esc(k)}-${f}" data-k="${esc(k)}" data-f="${f}" value="${esc(showField(f,val))}" placeholder="${ph||""}" aria-label="${f}">`};
-  const nm=a=>`<td class="nm">${esc(a.first)} ${esc(a.last)}</td>`,split=parts=>narrow()?parts.map(x=>[x]):[parts];
+  const nm=a=>`<td class="nm">${esc(shortName(a))}</td>`,split=parts=>narrow()?parts.map(x=>[x]):[parts];
   let t;
   if(cur.type==="s25"){
     t=split(p25==="all"?T25:T25.filter(([s])=>s===p25)).map(N=>`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${N.map(([s,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr>
@@ -496,14 +499,14 @@ function renderTests(){
       return`<table class="tgrid"><thead><tr><th>Nageur</th>${G.map(([,l])=>`<th class="c">${l}</th>`).join("")}</tr></thead><tbody>`+
       rows.map(([k,a])=>`<tr>${nm(a)}${G.map(([f])=>`<td>${inp(k,f,"m:ss.cc")}</td>`).join("")}</tr>${last?`<tr class="calc"><td colspan="${G.length+1}"><div class="pc" id="l6-${esc(k)}">${calc600(E[k]||{})}</div></td></tr>`:""}`).join("")+`</tbody></table>`});
   }
-  h+=t.map(x=>`<div class="card tblwrap tcard">${x}</div>`).join("")+`<div class="legend">Saisie : 13.45 · 1:05.30 · 4:32.1 ou 4.32.10. Chaque valeur est enregistrée dès que tu quittes la case (Tab ou Entrée). Case vide = pas de mesure.${cur.type==="t400"?" Passages = temps cumulés depuis le départ du 400 (facultatifs) ; avec au moins deux 100 chronométrés, le 100 le plus rapide et le plus lent s'affichent sous l'allure.":""}${cur.type==="t600"?" Passages = temps cumulés (100, 200… depuis le départ). Sans temps du 600, le test est non terminé : ses 100 et son allure sont affichés, mais il n'est comparé à aucun autre test.":""}</div>`;
+  h+=t.map(x=>`<div class="card tblwrap tcard">${x}</div>`).join("")+`<div class="legend">Saisie : 1:05.30 ou 1.05.30, enregistré dès que tu quittes la case.${cur.type!=="s25"?" Passages = temps depuis le départ.":""}</div>`;
   v.innerHTML=h+histBlock();bindTests();
 }
 function histBlock(){
   const all=rosterFlat();if(!all.length)return"";
   if(!T.hist||!S.athletes[T.hist])T.hist=S.sel||all[0][0];
   const k=T.hist,mine=t=>T.sessions.filter(s=>s.type===t&&s.entries?.[k]&&Object.values(s.entries[k]).some(x=>x!=null)).sort((a,b)=>a.date.localeCompare(b.date));
-  let h=`<section style="margin-top:24px"><div class="ctl"><h3 class="sh" style="margin:0">Historique des tests</h3><select id="tHist" aria-label="Nageur">${all.map(([kk,a])=>`<option value="${esc(kk)}"${kk===k?" selected":""}>${esc(a.first)} ${esc(a.last)}</option>`).join("")}</select></div>`;
+  let h=`<section style="margin-top:24px"><div class="ctl"><h3 class="sh" style="margin:0">Historique des tests</h3><select id="tHist" aria-label="Nageur">${all.map(([kk,a])=>`<option value="${esc(kk)}"${kk===k?" selected":""}>${esc(shortName(a))}</option>`).join("")}</select></div>`;
   const s25=mine("s25"),s4=mine("t400"),s1=mine("t600");
   if(!s25.length&&!s4.length&&!s1.length)return h+`<div class="card empty-state"><b>Aucun test enregistré</b>Les résultats de ce nageur apparaîtront ici après la première saisie.</div></section>`;
   const best=(list,f)=>{const v=list.map(s=>s.entries[k][f]).filter(x=>x);return v.length?Math.min(...v):null};
@@ -516,7 +519,7 @@ function histBlock(){
       s4.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${[1,2,3,4].map(i=>`<td class="r">${e["r"+i]?fmt(e["r"+i]):"—"}${half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol</div>`:""}${e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>`}
   if(s1.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">600 NL régulier</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th><th class="r">Temps</th><th class="r">Allure /100</th><th class="r">Écart max–min</th><th class="x">Tranches</th></tr></thead><tbody>${
       s1.slice().reverse().map(s=>{const e=s.entries[k],d=done600(e),sg=spreadSeg(e);return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span>${d&&d.d<600?`<div>${unfinished600(e)}</div>`:""}</td><td class="r">${d?fmt(d.t):"—"}</td><td class="r">${d?pace100(d.t,d.d):"—"}</td><td class="r">${sg?sp600Span(sg)+`<div class="pc">entre les ${sg.d}</div>`:"—"}</td><td class="tw">${tranchesHtml(e)}</td></tr>`}).join("")}</tbody></table></div>`}
-  return h+`<div class="legend">En vert : meilleur temps du nageur sur ce test (25 m : comparé dans le même bassin).</div></section>`;
+  return h+`<div class="legend">En vert : meilleur temps du nageur (25 m : même bassin).</div></section>`;
 }
 /* Téléphone : le tableau reste en colonnes. Les colonnes marquées x passent sur une ligne sous la leur (titre devant chaque valeur), xh sont masquées. */
 function compactRows(root){root.querySelectorAll("table.rtab").forEach(t=>{const hs=[...(t.tHead?.rows[0]?.cells||[])],xs=hs.map(th=>th.classList.contains("x")?"x":th.classList.contains("xh")?"xh":"");

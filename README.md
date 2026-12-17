@@ -182,10 +182,11 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 
 - **4 × 400, résultats** : sous chaque 400, l'allure moyenne /100 est affichée aussi sur téléphone ; en dessous, le 100 le plus rapide et le plus lent (« 100 rapide », « 100 lent ») dès qu'au moins deux 100 ont été chronométrés. Le ▼/▲ de progression passe juste sous le temps, aligné d'un 400 à l'autre.
 - **4 × 400, saisie** : passages 100 et 300 en plus du 200 (nouveaux champs `a1..a4`, `b1..b4` ; `p`, `r`, `h` inchangés). Un tableau par 400 (sur ordinateur, « Tous » faisait sinon 2400 px de large) ; sur téléphone, deux : passages 100 à 300, puis temps 400 et FC. Passages contrôlés : 100 entre 0:40 et 2:30, 300 entre 2:00 et 7:30, et toujours croissants jusqu'au 400.
+- **Onglet Tests** : nageurs nommés « Prénom N. » (« Raphael D. ») ; nom complet seulement si deux nageurs ont le même prénom et la même initiale. Le nom complet reste dans l'onglet Nageur. Légendes raccourcies à une ligne.
 - Téléphone : un nom long (« Desmarchelier ») se coupe au lieu de faire déborder le tableau (`overflow-wrap:anywhere`, césure française : `<html lang="fr">`). Le défaut existait déjà en v59 dans les résultats du 4 × 400.
 - **Apps Script** (`backend/Code.gs`, à recoller puis redéployer en nouvelle version) : toutes les écritures d'un envoi en un seul appel au Sheet au lieu d'un par fiche (30 fiches d'un meeting : ~13 s → un appel) ; une ligne au JSON abîmé ne bloque plus l'envoi, elle est réécrite.
 - Données (dans le Sheet, pas dans le code) : le 500 des filles du 16.12 était enregistré dans une séance « t500 », type inconnu de l'appli, donc invisible. Fusionné dans la séance 600 du 16.12 avec les passages aux 100 de la note ; la séance « t500 » est marquée supprimée (JSON gardé dans la ligne).
-- Tests : `onglet-tests.test.js` (100 rapide / lent, bornes des passages 100 et 300), `backend.test.js` (un lot = une écriture, JSON abîmé, morceaux en trop vidés), téléphone : deux tableaux par 400. 100 tests, tous verts.
+- Tests : `onglet-tests.test.js` (100 rapide / lent, bornes des passages 100 et 300), `backend.test.js` (un lot = une écriture, JSON abîmé, morceaux en trop vidés), téléphone : deux tableaux par 400 ; « Prénom N. ». 101 tests, tous verts.
 - Non vérifié : un vrai téléphone (Chromium à 390 px) ; le Code.gs déployé (testé avec la feuille simulée).
 
 ## v59 — Tests : tableaux en colonnes sur téléphone, 600 aux 100 m
