@@ -174,7 +174,7 @@ $("athBody").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e
    Collection "tests" : un document par séance et par type de test, id = AAAA-MM-JJ__type.
    { date, type: "s25"|"t400"|"t600", course: "SCM"|"LCM", note, entries: { <nageur>: { champ: valeur } } }
    s25 : FLY_eau, FLY_plot, BACK_eau, BACK_plot, BREAST_…, FREE_… (centièmes)
-   t400 : r1..r4 (centièmes), p1..p4 = passage au 200 (cumulé, centièmes), h1..h4 (FC), l1..l4 (lactate, ancien)   ·   t600 : s1 = passage 200, s2 = passage 400, t = temps final 600 (centièmes, cumulés) */
+   t400 : r1..r4 (centièmes), a1..a4, p1..p4, b1..b4 = passages au 100, 200, 300 (cumulés depuis le départ du 400, centièmes ; a, b depuis v60), h1..h4 (FC), l1..l4 (lactate, ancien)   ·   t600 : s1 = passage 200, s2 = passage 400, t = temps final 600 (centièmes, cumulés) */
 const TTYPES={s25:"25 m sprint",t400:"4 × 400 NL",t600:"600 NL régulier"};
 /* 600 : trois 200 tirés des passages cumulés ; régularité = écart entre le 200 le plus rapide et le plus lent. */
 function laps600(e){return[e.s1||null,e.s1&&e.s2?e.s2-e.s1:null,e.s2&&e.t?e.t-e.s2:null]}
@@ -182,7 +182,11 @@ function spread600(e){const l=laps600(e);return l.every(Boolean)?Math.max(...l)-
 /* 600 : passages cumulés à chaque 100 m. c1, c3, c5 (v59) s'ajoutent à s1 (200), s2 (400) et t (600) : les anciens tests restent lisibles.
    Sans temps du 600, le test est non terminé : allure et écarts sur la distance nagée, pas de comparaison ni de profil. */
 const P600=[[100,"c1"],[200,"s1"],[300,"c3"],[400,"s2"],[500,"c5"],[600,"t"]];
-function segs600(e){let pd=0,pt=0;return P600.filter(([,f])=>e[f]).map(([d,f])=>{const g={d:d-pd,t:e[f]-pt};pd=d;pt=e[f];return g})}
+function segs(e,P){let pd=0,pt=0;return P.filter(([,f])=>e[f]).map(([d,f])=>{const g={d:d-pd,t:e[f]-pt};pd=d;pt=e[f];return g})}
+const segs600=e=>segs(e,P600);
+/* 4 × 400 : passages du 400 n° i. Le 100 le plus rapide et le plus lent parmi les 100 chronométrés (au moins deux). */
+const P400=i=>[[100,"a"+i],[200,"p"+i],[300,"b"+i],[400,"r"+i]];
+function range100(e,i){const v=segs(e,P400(i)).filter(g=>g.d===100).map(g=>g.t);return v.length>1?`100 rapide ${fmt(Math.min(...v))}<br>100 lent ${fmt(Math.max(...v))}`:""}
 function done600(e){const p=P600.filter(([,f])=>e[f]).at(-1);return p?{d:p[0],t:e[p[1]]}:null}
 /* Écart max–min des tranches si elles ont toutes la même longueur (les 100, sinon les 200). */
 function spreadSeg(e){const g=segs600(e);return g.length>1&&g.every(x=>x.d===g[0].d)?{d:g[0].d,v:Math.max(...g.map(x=>x.t))-Math.min(...g.map(x=>x.t))}:null}
@@ -211,6 +215,8 @@ function parseField(f,v){v=String(v).trim();if(!v)return null;const k=fieldKind(
   if(k==="time"){const t=parseTime(v);if(!(t>0))return NaN;
     if(/^r\d$/.test(f))return t>=18000&&t<=60000?t:NaN;   // 400 : entre 3:00 et 10:00
     if(/^p\d$/.test(f))return t>=8000&&t<=30000?t:NaN;    // passage au 200 d'un 400 : entre 1:20 et 5:00
+    if(/^a\d$/.test(f))return t>=4000&&t<=15000?t:NaN;    // passage au 100 : entre 0:40 et 2:30
+    if(/^b\d$/.test(f))return t>=12000&&t<=45000?t:NaN;   // passage au 300 : entre 2:00 et 7:30
     const d=P600.find(([,g])=>g===f)?.[0];if(d)return t>=d*50&&t<=d*150?t:NaN; // 600, passage à d m : entre 0,5 et 1,5 s par mètre
     return t>=800&&t<=6000?t:NaN}                          // 25 m : entre 8 et 60 s
   const n=+v.replace(",",".");if(k==="lac")return n>=0&&n<=30?Math.round(n*10)/10:NaN;return Number.isInteger(n)&&n>=40&&n<=230?n:NaN}
@@ -233,7 +239,8 @@ function stepSpan(prev,cur,small){const g=prev-cur,c=g>0?"var(--good)":g<0?"var(
 /* Passage au 200 d'un 400 (p1..p4, cumulé) : 1er 200 / 2e 200 et écart. Négatif (vert) = 2e 200 plus rapide, 400 progressif. */
 function half400(e,i){const p=e["p"+i],t=e["r"+i];if(!p||!t||p>=t)return"";return`200 : ${fmt(p)} / ${fmt(t-p)} ${dSpan(t-2*p,true)}`}
 function repCalc(e,i){const t=e["r"+i];if(!t)return"";const p=e["r"+(i-1)],hf=half400(e,i);
-  return`${pace100(t,400)} /100${i>1&&p?" · "+stepSpan(p,t,true):""}${hf?`<br>${hf}`:""}${i===4&&e.r1&&narrow()?`<br>1→4 : ${stepSpan(e.r1,t,true)}`:""}`}
+  const rg=range100(e,i);
+  return`${pace100(t,400)} /100${i>1&&p?" · "+stepSpan(p,t,true):""}${rg?`<br>${rg}`:hf?`<br>${hf}`:""}${i===4&&e.r1&&narrow()?`<br>1→4 : ${stepSpan(e.r1,t,true)}`:""}`}
 const modeBar=()=>`<span class="seg" role="group" aria-label="Mode"><button data-tm="entry" aria-pressed="${T.mode!=="results"}">Saisie</button><button data-tm="results" aria-pressed="${T.mode==="results"}">Résultats</button></span>`;
 const groupBar=()=>`<span><label class="l">Groupe</label><span class="seg" role="group" aria-label="Groupe">${[["all","Tous"],[ELITE,ELITE],[ESPOIR,ESPOIR]].map(([k,l])=>`<button data-tg="${k}" aria-pressed="${T.group===k}">${l}</button>`).join("")}</span></span>`;
 /* Indicateurs du 4 × 400 progressif : dernier 400 (capacité), accélération 1→4 (étagement), paliers (régularité). */
@@ -412,9 +419,9 @@ function renderResults(v){
       const ga=[1,2,3,4].map(avg);
       h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}<th class="r x">Accélération 1→4</th><th class="r x">Paliers</th><th class="r x">Allure moy. /100</th></tr></thead><tbody>${
         list.map(({k,a,e})=>`<tr><td class="ev">${esc(a.first)} ${esc(a.last)}</td>${[1,2,3,4].map(i=>{const t=e["r"+i],pr=e["r"+(i-1)];
-            return`<td class="r"><span class="time">${t?fmt(t):"—"}</span><div class="pc dsk">${t?pace100(t,400)+" /100":""}</div>${i>1&&t&&pr?`<div>${stepSpan(pr,t,true)}</div>`:""}${half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol${e["h"+i]!=null?" · "+e["h"+i]:""}</div>`:e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`}).join("")}
+            return`<td class="r"><span class="time">${t?fmt(t):"—"}</span>${i>1&&t&&pr?`<div>${stepSpan(pr,t,true)}</div>`:""}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${range100(e,i)?`<div class="pc">${range100(e,i)}</div>`:half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol${e["h"+i]!=null?" · "+e["h"+i]:""}</div>`:e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`}).join("")}
             <td class="r">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td><td class="r">${palierSpan(e)}</td><td class="r time">${mean4(e)?pace100(mean4(e),400):"—"}</td></tr>`).join("")}
-        <tr class="foot"><td>Moyenne du groupe</td>${ga.map((t,i)=>`<td class="r">${t?fmt(t):"—"}<div class="pc dsk">${t?pace100(t,400)+" /100":""}</div>${i&&t&&ga[i-1]?`<div>${stepSpan(ga[i-1],t,true)}</div>`:""}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td><td class="r">${(()=>{const m=avgOf(list.map(x=>mean4(x.e)));return m?pace100(m,400):"—"})()}</td></tr></tbody></table></div>`;
+        <tr class="foot"><td>Moyenne du groupe</td>${ga.map((t,i)=>`<td class="r">${t?fmt(t):"—"}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${i&&t&&ga[i-1]?`<div>${stepSpan(ga[i-1],t,true)}</div>`:""}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td><td class="r">${(()=>{const m=avgOf(list.map(x=>mean4(x.e)));return m?pace100(m,400):"—"})()}</td></tr></tbody></table></div>`;
     }else if(type==="t600"){
       const list=present.map(([k,a])=>({k,a,e:E[k],sp:spread600(E[k])})).sort((x,y)=>(x.sp??1e6+(spreadSeg(x.e)?.v??1e5))-(y.sp??1e6+(spreadSeg(y.e)?.v??1e5)));
       const timeCell=d=>d?`<span class="time">${fmt(d.t)}</span>${d.d<600?`<div class="pc">sur ${d.d} m</div>`:""}`:"—";
@@ -439,7 +446,7 @@ function renderResults(v){
           return`<td class="r${w&&w===B[st+"_eau"]?" pbc":""}">${w?fmt(w):"—"}</td><td class="r${p&&p===B[st+"_plot"]?" pbc":""}">${p?fmt(p):"—"}${w&&p?`<div>${dSpan(p-w,true)}</div>`:""}</td>`}).join("")}</tr>`}).join("")}</tbody></table></div>`;
     }
     h+=`</section>`}
-  h+=`<div class="legend">${type==="t400"?"Sous chaque 400 : ▼ secondes gagnées sur le 400 précédent (vert), ▲ secondes perdues (orange). Accélération 1→4 : secondes gagnées entre le premier et le dernier 400 ; plus c\u2019est grand, mieux le test est réussi. Paliers : nombre de 400 nagés au moins 1 s plus vite que le précédent (3/3 = progression complète). Classement par temps du dernier 400.":type==="t600"?"Tranches : temps de chaque 100 (ou de chaque 200 si seuls les passages 200 et 400 ont été pris) ; à côté, écart avec la première tranche. Écart max–min : différence entre la tranche la plus rapide et la plus lente ; entre les 100 vert ≤ 1 s, orange > 2.5 s ; entre les 200 vert ≤ 2 s, orange > 5 s. Non terminé : pas de temps du 600 ; temps, allure et écart sur la distance nagée ; jamais comparé à un autre test. vs test préc. : écart entre les 200 comparé à celui du dernier 600 terminé. Classement du plus régulier au moins régulier, les tests non terminés à la fin. Moyennes filles / garçons : selon le sexe de la fiche nageur (entre parenthèses : nombre de nageurs) ; un nageur sans sexe renseigné ne compte que dans la moyenne du groupe.":"En vert : meilleur temps du groupe dans la colonne. Sous le temps plongé : écart avec le départ dans l'eau (gain du départ)."}</div>`;
+  h+=`<div class="legend">${type==="t400"?"Sous chaque 400 : ▼ secondes gagnées sur le 400 précédent (vert), ▲ secondes perdues (orange) ; puis allure moyenne /100 du 400 et, si au moins deux 100 ont été chronométrés (passages 100, 200, 300), le 100 le plus rapide et le plus lent. Accélération 1→4 : secondes gagnées entre le premier et le dernier 400 ; plus c\u2019est grand, mieux le test est réussi. Paliers : nombre de 400 nagés au moins 1 s plus vite que le précédent (3/3 = progression complète). Classement par temps du dernier 400.":type==="t600"?"Tranches : temps de chaque 100 (ou de chaque 200 si seuls les passages 200 et 400 ont été pris) ; à côté, écart avec la première tranche. Écart max–min : différence entre la tranche la plus rapide et la plus lente ; entre les 100 vert ≤ 1 s, orange > 2.5 s ; entre les 200 vert ≤ 2 s, orange > 5 s. Non terminé : pas de temps du 600 ; temps, allure et écart sur la distance nagée ; jamais comparé à un autre test. vs test préc. : écart entre les 200 comparé à celui du dernier 600 terminé. Classement du plus régulier au moins régulier, les tests non terminés à la fin. Moyennes filles / garçons : selon le sexe de la fiche nageur (entre parenthèses : nombre de nageurs) ; un nageur sans sexe renseigné ne compte que dans la moyenne du groupe.":"En vert : meilleur temps du groupe dans la colonne. Sous le temps plongé : écart avec le départ dans l'eau (gain du départ)."}</div>`;
   v.innerHTML=h;bindTests();
 }
 function renderTests(){
@@ -475,12 +482,13 @@ function renderTests(){
       <tr>${N.map(([s])=>s==="BACK"?`<th class="c sub">Poussée</th><th class="c sub">Départ</th>`:`<th class="c sub">Eau</th><th class="c sub">Plot</th>`).join("")}</tr></thead><tbody>`+
       rows.map(([k,a])=>`<tr>${nm(a)}${N.map(([s])=>`<td>${inp(k,s+"_eau","ss.cc")}</td><td>${inp(k,s+"_plot","ss.cc")}</td>`).join("")}</tr>`).join("")+`</tbody></table>`);
   }else if(cur.type==="t400"){
-    const L=T.showLac;
-    t=split(p4==="all"?[1,2,3,4]:[+p4]).map(R=>{const acc=R.includes(4)&&!narrow();
-      return`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${R.map(i=>`<th colspan="${L?3:2}" class="c">400 n° ${i}</th>`).join("")}${acc?`<th rowspan="2" class="c">Accélération 1→4</th>`:""}</tr>
-      <tr>${R.map(()=>`<th class="c sub">Passage 200</th><th class="c sub">Temps 400</th>${L?`<th class="c sub">FC</th>`:""}`).join("")}</tr></thead><tbody>`+
+    const L=T.showLac,F=i=>[["a"+i,"Passage 100"],["p"+i,"Passage 200"],["b"+i,"Passage 300"],["r"+i,"Temps 400"],...(L?[["h"+i,"FC"]]:[])];
+    const R4=p4==="all"?[1,2,3,4]:[+p4],parts=narrow()?R4.flatMap(i=>[[[i,F(i).slice(0,3)]],[[i,F(i).slice(3)]]]):R4.map(i=>[[i,F(i)]]);   // un tableau par 400 (téléphone : deux)
+    t=parts.map(P=>{const acc=!narrow()&&P.some(([i])=>i===4);
+      return`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${P.map(([i,G])=>`<th colspan="${G.length}" class="c">400 n° ${i}</th>`).join("")}${acc?`<th rowspan="2" class="c">Accélération 1→4</th>`:""}</tr>
+      <tr>${P.map(([,G])=>G.map(([,l])=>`<th class="c sub">${l}</th>`).join("")).join("")}</tr></thead><tbody>`+
       rows.map(([k,a])=>{const e=E[k]||{};
-        return`<tr>${nm(a)}${R.map(i=>`<td>${inp(k,"p"+i,"m:ss.cc")}</td><td>${inp(k,"r"+i,"m:ss.cc")}<div class="pc" id="pc-${esc(k)}-${i}">${repCalc(e,i)}</div></td>${L?`<td>${inp(k,"h"+i,"bpm")}</td>`:""}`).join("")}
+        return`<tr>${nm(a)}${P.map(([i,G])=>G.map(([f])=>`<td>${inp(k,f,f[0]==="h"?"bpm":"m:ss.cc")}${f[0]==="r"?`<div class="pc" id="pc-${esc(k)}-${i}">${repCalc(e,i)}</div>`:""}</td>`).join("")).join("")}
         ${acc?`<td class="c calc" id="d14-${esc(k)}">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td>`:""}</tr>`}).join("")+`</tbody></table>`});
   }else{
     const H=P600.map(([d,f])=>[f,f==="t"?"Temps 600":"Passage "+d]),parts=p6==="a"?[H.slice(0,3)]:p6==="b"?[H.slice(3)]:narrow()?[H.slice(0,3),H.slice(3)]:[H];
@@ -488,7 +496,7 @@ function renderTests(){
       return`<table class="tgrid"><thead><tr><th>Nageur</th>${G.map(([,l])=>`<th class="c">${l}</th>`).join("")}</tr></thead><tbody>`+
       rows.map(([k,a])=>`<tr>${nm(a)}${G.map(([f])=>`<td>${inp(k,f,"m:ss.cc")}</td>`).join("")}</tr>${last?`<tr class="calc"><td colspan="${G.length+1}"><div class="pc" id="l6-${esc(k)}">${calc600(E[k]||{})}</div></td></tr>`:""}`).join("")+`</tbody></table>`});
   }
-  h+=t.map(x=>`<div class="card tblwrap tcard">${x}</div>`).join("")+`<div class="legend">Saisie : 13.45 · 1:05.30 · 4:32.1 ou 4.32.10. Chaque valeur est enregistrée dès que tu quittes la case (Tab ou Entrée). Case vide = pas de mesure.${cur.type==="t600"?" Passages = temps cumulés (100, 200… depuis le départ). Sans temps du 600, le test est non terminé : ses 100 et son allure sont affichés, mais il n'est comparé à aucun autre test.":""}</div>`;
+  h+=t.map(x=>`<div class="card tblwrap tcard">${x}</div>`).join("")+`<div class="legend">Saisie : 13.45 · 1:05.30 · 4:32.1 ou 4.32.10. Chaque valeur est enregistrée dès que tu quittes la case (Tab ou Entrée). Case vide = pas de mesure.${cur.type==="t400"?" Passages = temps cumulés depuis le départ du 400 (facultatifs) ; avec au moins deux 100 chronométrés, le 100 le plus rapide et le plus lent s'affichent sous l'allure.":""}${cur.type==="t600"?" Passages = temps cumulés (100, 200… depuis le départ). Sans temps du 600, le test est non terminé : ses 100 et son allure sont affichés, mais il n'est comparé à aucun autre test.":""}</div>`;
   v.innerHTML=h+histBlock();bindTests();
 }
 function histBlock(){
@@ -544,13 +552,15 @@ function bindTests(){
       if(Number.isNaN(val)){i.classList.add("bad");setStatus(fieldKind(f)==="time"?(/^r\d$/.test(f)?"Temps de 400 attendu entre 3:00 et 10:00 (ex. 4:32.10).":/^p\d$/.test(f)?"Passage au 200 attendu entre 1:20 et 5:00, plus court que le temps du 400 (ex. 2:15.30).":f==="t"?"Temps final du 600 attendu entre 5:00 et 15:00 (ex. 7:45.3).":P600.some(([,g])=>g===f)?(d=>`Passage au ${d} attendu entre ${fmt(d*50)} et ${fmt(d*150)} (temps cumulé).`)(P600.find(([,g])=>g===f)[0]):"Temps de 25 m attendu entre 8 et 60 s (ex. 13.45)."):fieldKind(f)==="lac"?"Lactate attendu entre 0 et 30 mmol/L.":"FC attendue entre 40 et 230.",true);return}
       if(/^[rp]\d$/.test(f)&&val!=null){const c0=T.sessions.find(s=>s.id===T.cur),e0=(c0&&c0.entries&&c0.entries[k])||{},n=f.slice(1),pp=f[0]==="p"?val:e0["p"+n],rr=f[0]==="r"?val:e0["r"+n];
         if(pp&&rr&&(pp>=rr||pp<rr*.4)){i.classList.add("bad");setStatus("Le passage au 200 doit être plus court que le temps du 400, et en être au moins 40 %.",true);return}}
+      if(/^[apbr]\d$/.test(f)&&val!=null){const c0=T.sessions.find(s=>s.id===T.cur),e0=c0?.entries?.[k]||{},q=P400(f.slice(1)).map(([,g])=>g===f?val:e0[g]).filter(Boolean);
+        if(q.some((x,j)=>j&&x<=q[j-1])){i.classList.add("bad");setStatus("Les passages doivent augmenter : 100 < 200 < 300 < 400 (temps cumulés depuis le départ du 400).",true);return}}
       if(P600.some(([,g])=>g===f)&&val!=null){const c0=T.sessions.find(s=>s.id===T.cur),e0=c0?.entries?.[k]||{},q=P600.map(([,g])=>g===f?val:e0[g]).filter(Boolean);
         if(q.some((x,j)=>j&&x<=q[j-1])){i.classList.add("bad");setStatus("Les passages doivent augmenter : 100 < 200 < … < 600 (temps cumulés depuis le départ).",true);return}}
       i.classList.remove("bad");i.value=showField(f,val);
       const cur=T.sessions.find(s=>s.id===T.cur);if(cur)cur.entries={...(cur.entries||{}),[k]:{...(cur.entries?.[k]||{}),[f]:val}};
       writeEntry(T.cur,k,f,val);
       if(cur&&P600.some(([,g])=>g===f)){const l=document.getElementById(`l6-${k}`);if(l)l.innerHTML=calc600(cur.entries[k]||{})}
-      if(cur&&/^[rp]\d$/.test(f)){const e=cur.entries[k]||{};for(const j of[1,2,3,4]){const el=document.getElementById(`pc-${k}-${j}`);if(el)el.innerHTML=repCalc(e,j)}
+      if(cur&&/^[rpab]\d$/.test(f)){const e=cur.entries[k]||{};for(const j of[1,2,3,4]){const el=document.getElementById(`pc-${k}-${j}`);if(el)el.innerHTML=repCalc(e,j)}
         const d=document.getElementById(`d14-${k}`);if(d)d.innerHTML=e.r1&&e.r4?stepSpan(e.r1,e.r4):""}});
     i.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const all=[...v.querySelectorAll(".tin")],n=all[all.indexOf(i)+1];if(n)n.focus();else i.blur()}});
   });

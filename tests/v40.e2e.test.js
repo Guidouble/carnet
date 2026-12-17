@@ -84,7 +84,8 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       assert.ok(S39.comp.includes("Retirer la feuille de route")&&!S40.comp.includes("Retirer la feuille de route"),"bouton retiré en v40");
       /* v58 : Tests réordonné (4 × 400 : Espoir d'abord) et sélecteur du 400 saisi ; tout ce que v39 affichait y est encore. */
       const strip=o=>({...o,comp:undefined,tests:undefined});assert.deepEqual(strip(S40),strip(S39));
-      for(const l of S39.tests.split("\n"))assert.ok(S40.tests.includes(l),"Tests v39 : "+l);
+      /* v60 : saisie du 4 × 400 en un tableau par 400, passages 100 et 300 ajoutés : chaque titre v39 reste, les lignes de titres changent. */
+      for(const l of S39.tests.split("\n"))for(const c of /PASSAGE 200|^NAGEUR\t400 N°/.test(l)?l.split("\t"):[l])assert.ok(S40.tests.includes(c),"Tests v39 : "+c);
       assert.ok(S40.fiches.every(f=>!f.includes("Team Manager")));
       assert.deepEqual(A.errs,[])});
 
@@ -94,9 +95,9 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       const shown=sel=>A.evaluate(s=>[...document.querySelectorAll(s)].filter(e=>getComputedStyle(e).display!=="none").length,sel);
       assert.equal(await side(),0,"saisie");
       assert.deepEqual(await A.evaluate(()=>[...document.querySelectorAll("[data-p4]")].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.dataset.p4)),["1"],"un 400 à la fois par défaut");
-      assert.equal(await shown("#viewTests .tgrid thead"),1,"titres des colonnes en haut du tableau");
+      assert.equal(await shown("#viewTests .tgrid thead"),2,"titres des colonnes en haut des deux tableaux : passages 100 à 300, puis temps 400 et FC");
       await A.click('[data-p4="all"]');await A.waitForTimeout(150);assert.equal(await side(),0,"les quatre 400");
-      assert.equal(await shown("#viewTests .tgrid"),4,"un tableau par 400, empilés");
+      assert.equal(await shown("#viewTests .tgrid"),8,"deux tableaux par 400, empilés");
       await A.click('[data-tm="results"]');
       for(const rt of["t400","t600","s25","profil"]){await A.click(`[data-rt="${rt}"]`);await A.waitForTimeout(150);assert.equal(await side(),0,"résultats "+rt);
         if(rt==="t400"){assert.ok(await shown("#viewTests .rtab tr.det")>0,"accélération, paliers, allure sous le nageur");assert.equal(await shown("#viewTests .rtab td.x"),0)}}

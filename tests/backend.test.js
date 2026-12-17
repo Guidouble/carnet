@@ -94,3 +94,24 @@ test("relais liveffn (?a=ffn) : pages permises seulement, HTML allégé ; clé e
   for(const p of["../etc/passwd","admin.php","resultats.php?x=<script>","https://evil.example/"])assert.deepEqual(g.get({a:"ffn",k:"cle-admin",p}),{ok:false,error:"chemin"},p);
   assert.equal(g.get({a:"ffn",k:"mauvaise",p:"liste_live.php"}).error,"cle");assert.equal(asked.length,1);
 });
+
+test("v60 : un lot entier (30 fiches d'un meeting, mises à jour, suppression) = un seul appel d'écriture au Sheet",()=>{const g=v39Sheet();g.migrate();
+  const sh=g.sheet(),w0=sh.writes,before=g.rows();
+  const ops=[...Array(30)].map((_,i)=>({op:"set",c:"swims",id:"n"+i+"__2026-12-20-x",data:{i}}));
+  ops.push({op:"update",c:"athletes",id:"a-elite",data:{group:"Regio Élite"}},{op:"update",c:"notes",id:"a-elite__2026-11-01__100-FREE",data:{tags:{dep:1}}},{op:"delete",c:"meets",id:"2026-12-05-lausanne"});
+  const r=g.post({k:K.admin,ops});assert.deepStrictEqual([r.ok,r.n],[true,33]);assert.strictEqual(sh.writes-w0,1);
+  const docs=pull(g,K.admin,0),get=(c,id)=>docs.find(d=>d.c===c&&d.id===id);
+  assert.strictEqual(ids(docs,"swims").length,30);
+  assert.deepStrictEqual(get("athletes","a-elite").data,{first:"A",last:"Elite",group:"Regio Élite",mine:true});
+  assert.deepStrictEqual(get("notes","a-elite__2026-11-01__100-FREE").data,{a:"a-elite",text:"bon départ",tags:{dep:1}});
+  assert.strictEqual(get("meets","2026-12-05-lausanne").del,true);
+  const untouched=before.filter(x=>x.c==="tests"||x.id==="b-espoir");
+  for(const u of untouched)assert.deepStrictEqual(g.rows().find(x=>x.c===u.c&&x.id===u.id),u,"lignes non touchées identiques, maj compris")});
+
+test("v60 : une ligne au JSON abîmé ne bloque plus les écritures ; un JSON raccourci ne laisse pas de morceau",()=>{const g=v39Sheet();
+  const sh=g.sheet(),row=sh.rows.find(r=>r[1]==="b-espoir");row[4]="{abîmé";
+  const r=g.post({k:K.admin,ops:[{op:"update",c:"athletes",id:"b-espoir",data:{first:"B2"}},{op:"set",c:"meets",id:"m2",data:{x:1}}]});
+  assert.deepStrictEqual([r.ok,r.n],[true,2]);
+  const docs=pull(g,K.admin,0);assert.deepStrictEqual(docs.find(d=>d.id==="b-espoir").data,{first:"B2"});assert.ok(docs.some(d=>d.id==="m2"));
+  row.push("reste-d-un-vieux-morceau");g.post({k:K.admin,ops:[{op:"set",c:"athletes",id:"b-espoir",data:{first:"B3"}}]});
+  assert.deepStrictEqual(pull(g,K.admin,0).find(d=>d.id==="b-espoir").data,{first:"B3"})});

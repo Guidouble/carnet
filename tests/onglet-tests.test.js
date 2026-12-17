@@ -84,3 +84,13 @@ test("600 non terminé : jamais dans « Dernier test vs précédent », son dern
   T.sessions=[s6("2026-10-08",{s1:13500,s2:27300,t:41200}),s6("2026-11-26",{s1:13300,s2:26900,t:40600}),s6("2026-12-16",{c1:6640,s1:13430,c3:20270,s2:27130,c5:34010})];
   const r=C.lastPairs("t600",C.testRoster("t600"),e=>e?.t);
   assert.deepEqual(J(r.list.map(x=>[x.L.date,x.A.date])),[["2026-11-26","2026-10-08"]])});
+
+test("4 × 400 : 100 le plus rapide et le plus lent parmi les 100 chronométrés",()=>{
+  const e={a1:8700,p1:17500,b1:26100,r1:34400,a2:8600,b2:25800,r2:34200,p3:16800,r3:33000,a4:7700};
+  assert.equal(C.range100(e,1),`100 rapide ${C.fmt(8300)}<br>100 lent ${C.fmt(8800)}`,"quatre 100");
+  assert.equal(C.range100(e,2),`100 rapide ${C.fmt(8400)}<br>100 lent ${C.fmt(8600)}`,"sans passage 200 : premier et dernier 100 seulement");
+  assert.equal(C.range100(e,3),"","passage 200 seul : pas de 100");
+  assert.equal(C.range100(e,4),"","un seul 100");
+  assert.ok(C.repCalc(e,1).includes("100 rapide")&&!C.repCalc(e,1).includes("200 :"),"sous l'allure, à la place des 200");
+  assert.equal(C.parseField("a1","1:27"),8700);assert.ok(Number.isNaN(C.parseField("a1","3:00")));
+  assert.equal(C.parseField("b2","4:18"),25800);assert.ok(Number.isNaN(C.parseField("b2","1:50")))});
