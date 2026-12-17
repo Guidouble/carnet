@@ -1,5 +1,5 @@
 /**
- * Carnet d'entraîneur — synchronisation avec ce Google Sheet (v40 : plusieurs entraîneurs).
+ * Carnet d'entraîneur — synchronisation avec ce Google Sheet (v40 : plusieurs entraîneurs ; v60 : écritures groupées).
  * À coller dans : Extensions → Apps Script (remplacer tout le contenu), puis Déployer → Gérer les déploiements → Modifier → Nouvelle version
  * (même adresse ; Exécuter en tant que : moi · Qui a accès : Tout le monde).
  *
@@ -134,33 +134,37 @@ function merge_(a, b) {
 }
 
 /* Une écriture refusée (tests d'un entraîneur) est ignorée et comptée dans « refused », sans erreur :
-   l'appli retire alors le lot de sa file d'envoi (une erreur bloquerait aussi les écritures valables du même lot). */
+   l'appli retire alors le lot de sa file d'envoi (une erreur bloquerait aussi les écritures valables du même lot).
+   v60 : tout le lot est écrit en un seul appel au Sheet, de la première ligne touchée à la fin (une ligne par appel prenait
+   ~0,4 s : 30 fiches d'un meeting ≈ 13 s sous verrou). Une ligne au JSON abîmé (modifiée à la main) est réécrite au lieu de bloquer le lot. */
 function apply_(ops, me) {
   const s = sheet_(), data = rows_(s), index = {};
-  data.forEach((r, i) => { if (r[0]) index[r[0] + '\u0001' + r[1]] = i + 2; });
-  let next = s.getLastRow() + 1, n = 0, refused = 0;
+  data.forEach((r, i) => { if (r[0]) index[r[0] + '\u0001' + r[1]] = i; });
+  let n = 0, refused = 0, first = data.length;
   const mem = {};   // dernier état écrit pendant cette requête (une même fiche peut revenir plusieurs fois)
   for (const op0 of ops) {
     if (!op0 || !op0.c || !op0.id) continue;
     if (ADMIN_ONLY[op0.c] && me.role !== 'admin') { refused++; continue; }
     const op = Object.assign({}, op0, { id: PRIVATE[op0.c] ? me.id + SEP + op0.id : String(op0.id) });
-    const key = op.c + '\u0001' + op.id, row = index[key];
-    let curData = null;
+    const key = op.c + '\u0001' + op.id;
+    let i = index[key], curData = null;
     if (key in mem) curData = mem[key];
-    else if (row && row - 2 < data.length) { const cur = data[row - 2]; curData = String(cur[3]) !== '1' ? JSON.parse(cur.slice(4).join('') || '{}') : null; }
+    else if (i !== undefined && String(data[i][3]) !== '1') { try { curData = JSON.parse(data[i].slice(4).join('') || '{}'); } catch (err) { curData = null; } }
     let body = null, del = false;
     if (op.op === 'delete') del = true;
     else if (op.op === 'update') body = merge_(curData, op.data || {});
     else body = op.data || {};
     const json = del ? '' : JSON.stringify(body), chunks = [];
-    for (let i = 0; i < json.length; i += CHUNK) chunks.push(json.slice(i, i + CHUNK));
+    for (let j = 0; j < json.length; j += CHUNK) chunks.push(json.slice(j, j + CHUNK));
     if (!chunks.length) chunks.push('');
-    const r = row || next++;
-    const width = Math.max(s.getLastColumn(), 4 + chunks.length);
-    s.getRange(r, 1, 1, width).clearContent();
-    s.getRange(r, 1, 1, 4 + chunks.length).setNumberFormat('@')
-      .setValues([[op.c, op.id, String(Date.now()), del ? '1' : '', ...chunks]]);
-    index[key] = r; mem[key] = del ? null : body; n++;
+    if (i === undefined) { i = data.length; index[key] = i; }
+    data[i] = [op.c, op.id, String(Date.now()), del ? '1' : ''].concat(chunks);
+    first = Math.min(first, i); mem[key] = del ? null : body; n++;
+  }
+  if (first < data.length) {
+    const block = data.slice(first), width = block.reduce((m, r) => Math.max(m, r.length), s.getLastColumn());
+    s.getRange(first + 2, 1, block.length, width).setNumberFormat('@')
+      .setValues(block.map(r => r.map(String).concat(Array(width - r.length).fill(''))));   // cases en trop vidées (JSON raccourci)
   }
   return { ok: true, n: n, refused: refused, now: Date.now() };
 }

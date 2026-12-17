@@ -51,7 +51,7 @@ test("25 m : même logique, nage par nage, même bassin",()=>{
   const s25=(date,keys,course="SCM")=>({id:date+"__s25",date,type:"s25",course,entries:Object.fromEntries(keys.map((k,i)=>[k,{FREE_eau:1300+i,FREE_plot:1250+i}]))});
   T.sessions=[s25("2026-09-15",["abbet-ana","berset-bea","cuenod-cal"]),s25("2026-11-03",["abbet-ana","berset-bea"]),s25("2026-11-10",["cuenod-cal"])];T.n25="FREE";
   const h=C.cmp25(C.testRoster("s25"));
-  for(const n of["Ana Abbet","Bea Berset","Cal Cuénod"])assert.ok(h.includes(n),n);
+  for(const n of["Ana A.","Bea B.","Cal C."])assert.ok(h.includes(n),n);
   assert.ok(h.includes("dernier test 10.11.2026"));assert.equal(h.split("test du 03.11.2026").length-1,2);
   T.sessions.push(s25("2026-11-17",["berset-bea"],"LCM"));
   assert.ok(C.cmp25(C.testRoster("s25")).includes("test du 03.11.2026 · 25 m"),"bassin différent du dernier test signalé");
@@ -84,3 +84,19 @@ test("600 non terminé : jamais dans « Dernier test vs précédent », son dern
   T.sessions=[s6("2026-10-08",{s1:13500,s2:27300,t:41200}),s6("2026-11-26",{s1:13300,s2:26900,t:40600}),s6("2026-12-16",{c1:6640,s1:13430,c3:20270,s2:27130,c5:34010})];
   const r=C.lastPairs("t600",C.testRoster("t600"),e=>e?.t);
   assert.deepEqual(J(r.list.map(x=>[x.L.date,x.A.date])),[["2026-11-26","2026-10-08"]])});
+
+test("4 × 400 : 100 le plus rapide et le plus lent parmi les 100 chronométrés",()=>{
+  const e={a1:8700,p1:17500,b1:26100,r1:34400,a2:8600,b2:25800,r2:34200,p3:16800,r3:33000,a4:7700};
+  assert.equal(C.range100(e,1),`100 rapide ${C.fmt(8300)}<br>100 lent ${C.fmt(8800)}`,"quatre 100");
+  assert.equal(C.range100(e,2),`100 rapide ${C.fmt(8400)}<br>100 lent ${C.fmt(8600)}`,"sans passage 200 : premier et dernier 100 seulement");
+  assert.equal(C.range100(e,3),"","passage 200 seul : pas de 100");
+  assert.equal(C.range100(e,4),"","un seul 100");
+  assert.ok(C.repCalc(e,1).includes("100 rapide")&&!C.repCalc(e,1).includes("200 :"),"sous l'allure, à la place des 200");
+  assert.equal(C.parseField("a1","1:27"),8700);assert.ok(Number.isNaN(C.parseField("a1","3:00")));
+  assert.equal(C.parseField("b2","4:18"),25800);assert.ok(Number.isNaN(C.parseField("b2","1:50")))});
+
+test("Onglet Tests : « Prénom N. », nom complet seulement si deux nageurs partagent prénom et initiale",()=>{
+  const sv=C.S.athletes;C.S.athletes={a:{first:"Raphael",last:"Desmarchelier"},b:{first:"Gabriel",last:"Desmarchelier"},c:{first:"Alexandra",last:"Karam"},d:{first:"Alexandra",last:"Kohler"},e:{first:"Ensar",last:"BAJRAMI"},f:{first:"Karel",last:"van der Poel"},g:{first:"Solo",last:""}};
+  const A=C.S.athletes;
+  assert.deepEqual([A.a,A.b,A.c,A.d,A.e,A.f,A.g].map(C.shortName),["Raphael D.","Gabriel D.","Alexandra Karam","Alexandra Kohler","Ensar B.","Karel V.","Solo"]);
+  C.S.athletes=sv});

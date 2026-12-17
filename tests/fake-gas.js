@@ -6,7 +6,7 @@ const SRC=fs.readFileSync(path.join(__dirname,"..","backend","Code.gs"),"utf8");
 function fakeSheet(){
   const rows=[];
   const width=()=>rows.reduce((m,r)=>Math.max(m,r.length),0);
-  const sheet={rows,
+  const sheet={rows,writes:0,
     getLastRow:()=>{let n=rows.length;while(n&&rows[n-1].every(v=>v===""||v==null))n--;return n},
     getLastColumn:()=>width(),
     setFrozenRows(){},
@@ -14,7 +14,7 @@ function fakeSheet(){
     getRange(r,c,nr,nc){if(typeof r==="string")return{setNumberFormat(){return this}};nr=nr||1;nc=nc||1;
       const R={setNumberFormat(){return R},
         getValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>{const row=rows[r-1+i]||[];const v=row[c-1+j];return v==null?"":v})),
-        setValues(v){v.forEach((line,i)=>{const row=rows[r-1+i]||(rows[r-1+i]=[]);line.forEach((x,j)=>{while(row.length<c-1+j)row.push("");row[c-1+j]=String(x)})});
+        setValues(v){sheet.writes++;v.forEach((line,i)=>{const row=rows[r-1+i]||(rows[r-1+i]=[]);line.forEach((x,j)=>{while(row.length<c-1+j)row.push("");row[c-1+j]=String(x)})});
           for(let i=0;i<rows.length;i++)if(!rows[i])rows[i]=[];return R},
         clearContent(){for(let i=0;i<nr;i++){const row=rows[r-1+i];if(row)for(let j=0;j<nc;j++)if(c-1+j<row.length)row[c-1+j]=""}return R}};
       return R}};
