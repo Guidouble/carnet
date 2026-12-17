@@ -179,13 +179,25 @@ const TTYPES={s25:"25 m sprint",t400:"4 × 400 NL",t600:"600 NL régulier"};
 /* 600 : trois 200 tirés des passages cumulés ; régularité = écart entre le 200 le plus rapide et le plus lent. */
 function laps600(e){return[e.s1||null,e.s1&&e.s2?e.s2-e.s1:null,e.s2&&e.t?e.t-e.s2:null]}
 function spread600(e){const l=laps600(e);return l.every(Boolean)?Math.max(...l)-Math.min(...l):null}
-function spreadSpan(d){if(d==null)return"";const c=d<=200?"var(--good)":d<=500?"var(--fg)":"var(--lane)";return`<span class="dlt" style="color:${c}">${fmt(d)}</span>`}
-function lapsHtml(e){const l=laps600(e);return l.map((x,i)=>x?`${fmt(x)}${i&&l[0]?" "+dSpan(x-l[0],true):""}`:"—").join(" · ")}
+/* 600 : passages cumulés à chaque 100 m. c1, c3, c5 (v59) s'ajoutent à s1 (200), s2 (400) et t (600) : les anciens tests restent lisibles.
+   Sans temps du 600, le test est non terminé : allure et écarts sur la distance nagée, pas de comparaison ni de profil. */
+const P600=[[100,"c1"],[200,"s1"],[300,"c3"],[400,"s2"],[500,"c5"],[600,"t"]];
+function segs600(e){let pd=0,pt=0;return P600.filter(([,f])=>e[f]).map(([d,f])=>{const g={d:d-pd,t:e[f]-pt};pd=d;pt=e[f];return g})}
+function done600(e){const p=P600.filter(([,f])=>e[f]).at(-1);return p?{d:p[0],t:e[p[1]]}:null}
+/* Écart max–min des tranches si elles ont toutes la même longueur (les 100, sinon les 200). */
+function spreadSeg(e){const g=segs600(e);return g.length>1&&g.every(x=>x.d===g[0].d)?{d:g[0].d,v:Math.max(...g.map(x=>x.t))-Math.min(...g.map(x=>x.t))}:null}
+function tranchesHtml(e){const g=segs600(e),uni=g.every(x=>x.d===g[0]?.d),first={};
+  return g.map(x=>{const r=first[x.d]??=x.t;return`<span class="nw">${uni?"":`<span class="muted">${x.d} m</span> `}${fmt(x.t)}${x!==g.find(y=>y.d===x.d)?" "+dSpan(x.t-r,true):""}</span>`}).join(" · ")}
+const sp600Span=sp=>sp?spreadSpan(sp.v,sp.d):"";
+function speed600(e){const d=done600(e);return d?`${pace100(d.t,d.d)} /100${d.d<600?` <span class="muted">sur ${d.d} m</span>`:""}`:""}
+const unfinished600=e=>{const d=done600(e);return d&&d.d<600?`<span class="pill" style="color:var(--muted);background:var(--sunk)">non terminé · ${d.d} m</span>`:""};
+function calc600(e){const g=segs600(e);return[g.length?`<span class="muted">Tranches :</span> `+tranchesHtml(e):"",spreadSeg(e)&&"écart "+sp600Span(spreadSeg(e)),speed600(e),unfinished600(e)].filter(Boolean).join(" · ")}
+function spreadSpan(d,dist=200){if(d==null)return"";const k=dist/200,c=d<=200*k?"var(--good)":d<=500*k?"var(--fg)":"var(--lane)";return`<span class="dlt" style="color:${c}">${fmt(d)}</span>`}
 const T25=[["FLY","Pap"],["BACK","Dos"],["BREAST","Brasse"],["FREE","NL"]];
 const T={sessions:[],cur:null,group:"all",hist:null,showLac:true,confirmDel:false,status:""};
 try{Object.assign(T,JSON.parse(localStorage.getItem("ct-tests")||"{}"),{sessions:[],confirmDel:false,status:""})}catch(e){}
 if(T.group==="Elite")T.group="Regio Élite";else if(T.group==="Espoir")T.group="Regio Espoir";
-function saveT(){try{localStorage.setItem("ct-tests",JSON.stringify({cur:T.cur,group:T.group,hist:T.hist,showLac:T.showLac,mode:T.mode,rtype:T.rtype,n25:T.n25,p400:T.p400,p25:T.p25}))}catch(e){}}
+function saveT(){try{localStorage.setItem("ct-tests",JSON.stringify({cur:T.cur,group:T.group,hist:T.hist,showLac:T.showLac,mode:T.mode,rtype:T.rtype,n25:T.n25,p400:T.p400,p25:T.p25,p600:T.p600}))}catch(e){}}
 function parseTime(s){
   s=String(s).trim().replace(/,/g,".").replace(/'/g,":");if(!s)return null;let m;
   if((m=s.match(/^(\d+)[:.](\d{1,2})\.(\d{1,2})$/)))return(+m[1]*60+ +m[2])*100+ +m[3].padEnd(2,"0");
@@ -199,9 +211,7 @@ function parseField(f,v){v=String(v).trim();if(!v)return null;const k=fieldKind(
   if(k==="time"){const t=parseTime(v);if(!(t>0))return NaN;
     if(/^r\d$/.test(f))return t>=18000&&t<=60000?t:NaN;   // 400 : entre 3:00 et 10:00
     if(/^p\d$/.test(f))return t>=8000&&t<=30000?t:NaN;    // passage au 200 d'un 400 : entre 1:20 et 5:00
-    if(f==="s1")return t>=10000&&t<=30000?t:NaN;         // passage 200 : entre 1:40 et 5:00
-    if(f==="s2")return t>=20000&&t<=60000?t:NaN;         // passage 400 : entre 3:20 et 10:00
-    if(f==="t")return t>=30000&&t<=90000?t:NaN;          // 600 : entre 5:00 et 15:00
+    const d=P600.find(([,g])=>g===f)?.[0];if(d)return t>=d*50&&t<=d*150?t:NaN; // 600, passage à d m : entre 0,5 et 1,5 s par mètre
     return t>=800&&t<=6000?t:NaN}                          // 25 m : entre 8 et 60 s
   const n=+v.replace(",",".");if(k==="lac")return n>=0&&n<=30?Math.round(n*10)/10:NaN;return Number.isInteger(n)&&n>=40&&n<=230?n:NaN}
 function showField(f,v){if(v==null)return"";return fieldKind(f)==="time"?fmt(v):String(v)}
@@ -223,7 +233,7 @@ function stepSpan(prev,cur,small){const g=prev-cur,c=g>0?"var(--good)":g<0?"var(
 /* Passage au 200 d'un 400 (p1..p4, cumulé) : 1er 200 / 2e 200 et écart. Négatif (vert) = 2e 200 plus rapide, 400 progressif. */
 function half400(e,i){const p=e["p"+i],t=e["r"+i];if(!p||!t||p>=t)return"";return`200 : ${fmt(p)} / ${fmt(t-p)} ${dSpan(t-2*p,true)}`}
 function repCalc(e,i){const t=e["r"+i];if(!t)return"";const p=e["r"+(i-1)],hf=half400(e,i);
-  return`${pace100(t,400)} /100${i>1&&p?" · "+stepSpan(p,t,true):""}${hf?`<br>${hf}`:""}`}
+  return`${pace100(t,400)} /100${i>1&&p?" · "+stepSpan(p,t,true):""}${hf?`<br>${hf}`:""}${i===4&&e.r1&&narrow()?`<br>1→4 : ${stepSpan(e.r1,t,true)}`:""}`}
 const modeBar=()=>`<span class="seg" role="group" aria-label="Mode"><button data-tm="entry" aria-pressed="${T.mode!=="results"}">Saisie</button><button data-tm="results" aria-pressed="${T.mode==="results"}">Résultats</button></span>`;
 const groupBar=()=>`<span><label class="l">Groupe</label><span class="seg" role="group" aria-label="Groupe">${[["all","Tous"],[ELITE,ELITE],[ESPOIR,ESPOIR]].map(([k,l])=>`<button data-tg="${k}" aria-pressed="${T.group===k}">${l}</button>`).join("")}</span></span>`;
 /* Indicateurs du 4 × 400 progressif : dernier 400 (capacité), accélération 1→4 (étagement), paliers (régularité). */
@@ -266,10 +276,10 @@ function cmp400(rows){
   const r=lastPairs("t400",rows,e=>e&&[1,2,3,4].some(i=>e["r"+i]));if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
   const amp=e=>e.r1&&e.r4?e.r1-e.r4:null;
   const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Gestion seule","Stable","À revoir"].indexOf(q?.[0]??"");return o(statusOf(x.ea,x.eb))-o(statusOf(y.ea,y.eb))||(x.eb.r4??1e9)-(y.eb.r4??1e9)});
-  h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th>Profil</th><th class="r">Dernier 400</th><th class="r">Accélération 1→4</th><th class="r">Paliers</th><th class="r">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
+  h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="xh">Profil</th><th class="r">Dernier 400</th><th class="r x">Accélération 1→4</th><th class="r x">Paliers</th><th class="r x">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
     list.map(x=>{const{ea,eb}=x,pa=paliers(ea),pb=paliers(eb);
       return`<tr>${nameCell(x)}<td>${profileSvg([1,2,3,4].map(i=>ea["r"+i]),[1,2,3,4].map(i=>eb["r"+i]))}</td>
-      <td class="r"><span class="muted">${ea.r4?fmt(ea.r4):"—"} →</span> <span class="time">${eb.r4?fmt(eb.r4):"—"}</span><div>${cmpArrow(ea.r4,eb.r4,"lower")}</div></td>
+      <td class="r"><span class="muted dsk">${ea.r4?fmt(ea.r4):"—"} →</span> <span class="time">${eb.r4?fmt(eb.r4):"—"}</span><div>${cmpArrow(ea.r4,eb.r4,"lower")}</div></td>
       <td class="r"><span class="muted">${amp(ea)!=null?fmt(Math.abs(amp(ea)))+(amp(ea)<0?" ▲":""):"—"} →</span> ${amp(eb)!=null?fmt(Math.abs(amp(eb)))+(amp(eb)<0?" ▲":""):"—"}<div>${cmpArrow(amp(ea),amp(eb),"higher")}</div></td>
       <td class="r"><span class="muted">${pa??"—"}/3 →</span> ${pb??"—"}/3</td>
       <td class="r"><span class="muted">${mean4(ea)?pace100(mean4(ea),400):"—"} →</span> <span class="time">${mean4(eb)?pace100(mean4(eb),400):"—"}</span><div>${mean4(ea)&&mean4(eb)?cmpArrow(Math.round(mean4(ea)/4),Math.round(mean4(eb)/4),"lower"):""}</div></td>
@@ -282,12 +292,12 @@ function status600(ea,eb){if(!ea.t||!eb.t)return null;const d=ea.t-eb.t,sa=sprea
   if(sa!=null&&sb!=null&&sa-sb>=STEP_MIN)return["Plus régulier","var(--accent)","var(--accent-soft)"];
   return["Stable","var(--muted)","var(--sunk)"]}
 function cmp600(rows){
-  const r=lastPairs("t600",rows,e=>e&&(e.t||e.s1||e.s2));if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
+  const r=lastPairs("t600",rows,e=>e?.t);if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone; // test non terminé (sans temps du 600) : jamais comparé
   const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Plus régulier","Stable","À revoir"].indexOf(q?.[0]??"");return o(status600(x.ea,x.eb))-o(status600(y.ea,y.eb))||(x.eb.t??1e9)-(y.eb.t??1e9)});
-  h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th>Profil</th><th class="r">Temps 600</th><th class="r">Écart max–min</th><th class="r">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
+  h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="xh">Profil</th><th class="r">Temps 600</th><th class="r x">Écart max–min</th><th class="r x">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
     list.map(x=>{const{ea,eb}=x,sa=spread600(ea),sb=spread600(eb);
       return`<tr>${nameCell(x)}<td>${profileSvg(laps600(ea),laps600(eb))}</td>
-      <td class="r"><span class="muted">${ea.t?fmt(ea.t):"—"} →</span> <span class="time">${eb.t?fmt(eb.t):"—"}</span><div>${cmpArrow(ea.t,eb.t,"lower")}</div></td>
+      <td class="r"><span class="muted dsk">${ea.t?fmt(ea.t):"—"} →</span> <span class="time">${eb.t?fmt(eb.t):"—"}</span><div>${cmpArrow(ea.t,eb.t,"lower")}</div></td>
       <td class="r"><span class="muted">${sa!=null?fmt(sa):"—"} →</span> ${sb!=null?fmt(sb):"—"}<div>${cmpArrow(sa,sb,"lower")}</div></td>
       <td class="r"><span class="muted">${ea.t?pace100(ea.t,600):"—"} →</span> <span class="time">${eb.t?pace100(eb.t,600):"—"}</span><div>${ea.t&&eb.t?cmpArrow(Math.round(ea.t/6),Math.round(eb.t/6),"lower"):""}</div></td>
       <td>${pillOf(status600(ea,eb))}</td></tr>`}).join("")}</tbody></table></div>
@@ -308,7 +318,7 @@ function cmp25(rows){
       return`<td class="r"><span class="time">${fmt(v)}</span>${ps?`<div><span class="muted" style="font-size:11px">${fmt(pv)} · ${fmtDate(ps.date)}</span> ${dSpan(v-pv,true)}</div>`:'<div class="pc">premier test</div>'}</td>`};
     const [le,lp]=st==="BACK"?["Poussée","Départ"]:["Eau","Plot"];
     h+=`<section class="cmp" style="margin-top:14px"><h3 class="sh">${lbl} <span class="muted" style="font-weight:500;font-size:15px">· dernier test ${fmtDate(B.date)} · ${B.course==="LCM"?"50 m":"25 m"} · ${list.length} nageur(s)</span></h3>
-      <div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">${le}</th><th class="r">${lp}</th><th class="r">Gain du départ</th></tr></thead><tbody>${
+      <div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">${le}</th><th class="r">${lp}</th><th class="r x">Gain du départ</th></tr></thead><tbody>${
       list.map(x=>`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}${x.L!==B?`<div class="pc">test du ${fmtDate(x.L.date)}${x.L.course!==B.course?" · "+(x.L.course==="LCM"?"50 m":"25 m"):""}</div>`:""}</td>${cell(x,fe,x.pe)}${cell(x,fp,x.pp)}<td class="r">${x.e[fe]&&x.e[fp]?dSpan(x.e[fp]-x.e[fe]):""}</td></tr>`).join("")}</tbody></table></div></section>`}
   if(!h)return"";
   return`<h3 class="sh" style="margin-top:18px">Dernier test vs précédent, par nage</h3>`+h+`<div class="legend">Pour chaque nage : dernière séance où elle a été testée. Sous chaque temps, en petit : temps précédent du nageur sur la même nage, le même départ et le même bassin, sa date et l'écart (vert = plus rapide). Gain du départ = ${"plot − eau"} (dos : départ − poussée). Au chrono manuel, un écart de moins de 0.1–0.2 s n'est pas interprétable.</div>`}
@@ -337,7 +347,7 @@ function renderProfil(v,h){
     h+=`<section style="margin-top:18px"><h3 class="sh">${grp} <span class="muted" style="font-weight:500;font-size:15px">· 25 m NL plot vs ${endL}</span></h3>`;
     if(!withP.length){h+=`<div class="card empty-state"><b>Pas encore de profil</b>Il faut pour un même nageur un 25 m NL départ plot et un ${grp===ELITE?"600 NL":"4 × 400"} à moins de 6 semaines d'écart.</div></section>`;continue}
     h+=`<div class="card" style="padding:10px 6px 4px">${profilChart(withP)}</div>`;
-    h+=`<div class="card tblwrap" style="margin-top:12px"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">25 m plot</th><th class="r">${grp===ELITE?"600 NL":"Dernier 400"}</th><th class="r">Indice</th><th>Évolution depuis le test précédent</th></tr></thead><tbody>${
+    h+=`<div class="card tblwrap" style="margin-top:12px"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">25 m plot</th><th class="r">${grp===ELITE?"600 NL":"Dernier 400"}</th><th class="r">Indice</th><th class="x">Évolution depuis le test précédent</th></tr></thead><tbody>${
       withP.sort((x,y)=>y.pairs.at(-1).idx-x.pairs.at(-1).idx).map(x=>{const c=x.pairs.at(-1),p=x.pairs.at(-2);
         const pct=(n,o)=>{const d=100*(n-o)/o;return`<span class="dlt" style="color:${d>0?"var(--good)":d<0?"var(--lane)":"var(--muted)"}">${d>0?"+":d<0?"−":"±"}${Math.abs(d).toFixed(1)} %</span>`};
         return`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}</td>
@@ -388,7 +398,7 @@ function renderResults(v){
   const rows=testRoster(type);
   let h=`<div class="ctl">${modeBar()}<span><label class="l">Test</label><span class="seg" role="group" aria-label="Type de test">${Object.entries(RTYPES).map(([k,l])=>`<button data-rt="${k}" aria-pressed="${type===k}">${l}</button>`).join("")}</span></span>${groupBar()}${type==="s25"?`<span><label class="l">Nage</label><span class="seg" role="group" aria-label="Nage">${[["all","Toutes"],...T25].map(([k,l])=>`<button data-n25="${k}" aria-pressed="${(T.n25||"all")===k}">${l}</button>`).join("")}</span></span>`:""}</div>`;
   if(!ss.length){v.innerHTML=h+`<div class="card empty-state"><b>Aucune séance ${esc(TTYPES[type])}</b>Passe en mode Saisie pour créer une séance.</div>`;bindTests();return}
-  const prevOf=(s,k)=>T.sessions.filter(x=>x.type===type&&x.date<s.date&&x.entries?.[k]).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const prevOf=(s,k)=>T.sessions.filter(x=>x.type===type&&x.date<s.date&&x.entries?.[k]&&spread600(x.entries[k])!=null).sort((a,b)=>b.date.localeCompare(a.date))[0];
   if(ss.length>=2)h+=lastBlock(type,rows);
   if(type==="s25")h+=`<h3 class="sh" style="margin-top:22px">Toutes les séances</h3>`;
   for(const s of ss){const E=s.entries||{};const NG=type==="s25"?n25().filter(([st])=>rows.some(([k])=>E[k]?.[st+"_eau"]||E[k]?.[st+"_plot"])):null;
@@ -400,30 +410,36 @@ function renderResults(v){
       const list=present.map(([k,a])=>({k,a,e:E[k]})).sort((x,y)=>(x.e.r4??1e9)-(y.e.r4??1e9));
       const avg=i=>{const v=list.map(x=>x.e["r"+i]).filter(Boolean);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null};
       const ga=[1,2,3,4].map(avg);
-      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}<th class="r">Accélération 1→4</th><th class="r">Paliers</th><th class="r">Allure moy. /100</th></tr></thead><tbody>${
+      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}<th class="r x">Accélération 1→4</th><th class="r x">Paliers</th><th class="r x">Allure moy. /100</th></tr></thead><tbody>${
         list.map(({k,a,e})=>`<tr><td class="ev">${esc(a.first)} ${esc(a.last)}</td>${[1,2,3,4].map(i=>{const t=e["r"+i],pr=e["r"+(i-1)];
-            return`<td class="r"><span class="time">${t?fmt(t):"—"}</span><div class="pc">${t?pace100(t,400)+" /100":""}</div>${i>1&&t&&pr?`<div>${stepSpan(pr,t,true)}</div>`:""}${half400(e,i)?`<div class="pc">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol${e["h"+i]!=null?" · "+e["h"+i]:""}</div>`:e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`}).join("")}
+            return`<td class="r"><span class="time">${t?fmt(t):"—"}</span><div class="pc dsk">${t?pace100(t,400)+" /100":""}</div>${i>1&&t&&pr?`<div>${stepSpan(pr,t,true)}</div>`:""}${half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol${e["h"+i]!=null?" · "+e["h"+i]:""}</div>`:e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`}).join("")}
             <td class="r">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td><td class="r">${palierSpan(e)}</td><td class="r time">${mean4(e)?pace100(mean4(e),400):"—"}</td></tr>`).join("")}
-        <tr class="foot"><td>Moyenne du groupe</td>${ga.map((t,i)=>`<td class="r">${t?fmt(t):"—"}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${i&&t&&ga[i-1]?`<div>${stepSpan(ga[i-1],t,true)}</div>`:""}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td><td class="r">${(()=>{const m=avgOf(list.map(x=>mean4(x.e)));return m?pace100(m,400):"—"})()}</td></tr></tbody></table></div>`;
+        <tr class="foot"><td>Moyenne du groupe</td>${ga.map((t,i)=>`<td class="r">${t?fmt(t):"—"}<div class="pc dsk">${t?pace100(t,400)+" /100":""}</div>${i&&t&&ga[i-1]?`<div>${stepSpan(ga[i-1],t,true)}</div>`:""}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td><td class="r">${(()=>{const m=avgOf(list.map(x=>mean4(x.e)));return m?pace100(m,400):"—"})()}</td></tr></tbody></table></div>`;
     }else if(type==="t600"){
-      const list=present.map(([k,a])=>({k,a,e:E[k],sp:spread600(E[k])})).sort((x,y)=>(x.sp??1e9)-(y.sp??1e9));
-      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">1er 200</th><th class="r">2e 200</th><th class="r">3e 200</th><th class="r">Écart max–min</th><th class="r">Temps 600</th><th class="r">Allure moy. /100</th><th class="r">vs test préc.</th></tr></thead><tbody>${
-        list.map(x=>{const l=laps600(x.e),p=prevOf(s,x.k),psp=p?spread600(p.entries[x.k]):null;
-          return`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}</td>${l.map((v,i)=>`<td class="r"><span class="time">${v?fmt(v):"—"}</span>${i&&v&&l[0]?`<div>${dSpan(v-l[0],true)}</div>`:""}</td>`).join("")}
-          <td class="r">${spreadSpan(x.sp)}</td><td class="r">${x.e.t?fmt(x.e.t):"—"}</td><td class="r time">${x.e.t?pace100(x.e.t,600):"—"}</td>
-          <td class="r">${x.sp!=null&&psp!=null?`<span class="dlt" style="color:${x.sp<psp?"var(--good)":x.sp>psp?"var(--lane)":"var(--muted)"}">${x.sp<psp?"plus régulier":x.sp>psp?"moins régulier":"identique"}</span><div class="pc">écart ${fmt(psp)} · ${fmtDate(p.date)}</div>`:'<span class="muted">—</span>'}</td></tr>`}).join("")}${(()=>{const row=(lbl,sub)=>{if(!sub.length)return"";const L=[0,1,2].map(i=>avgOf(sub.map(x=>laps600(x.e)[i]))),sp=avgOf(sub.map(x=>x.sp)),t=avgOf(sub.map(x=>x.e.t));
-            return`<tr class="foot"><td>${lbl} <span class="muted" style="font-weight:400">(${sub.length})</span></td>${L.map((v,i)=>`<td class="r">${v?fmt(v):"—"}${i&&v&&L[0]?`<div>${dSpan(v-L[0],true)}</div>`:""}</td>`).join("")}<td class="r">${sp!=null?fmt(sp):"—"}</td><td class="r">${t?fmt(t):"—"}</td><td class="r">${t?pace100(t,600):"—"}</td><td></td></tr>`};
+      const list=present.map(([k,a])=>({k,a,e:E[k],sp:spread600(E[k])})).sort((x,y)=>(x.sp??1e6+(spreadSeg(x.e)?.v??1e5))-(y.sp??1e6+(spreadSeg(y.e)?.v??1e5)));
+      const timeCell=d=>d?`<span class="time">${fmt(d.t)}</span>${d.d<600?`<div class="pc">sur ${d.d} m</div>`:""}`:"—";
+      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">Temps</th><th class="r">Allure /100</th><th class="r">Écart max–min</th><th class="x">Tranches</th><th class="r x">vs test préc.</th></tr></thead><tbody>${
+        list.map(x=>{const d=done600(x.e),sg=spreadSeg(x.e),p=prevOf(s,x.k),psp=p?spread600(p.entries[x.k]):null;
+          return`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}${d&&d.d<600?`<div>${unfinished600(x.e)}</div>`:""}</td><td class="r">${timeCell(d)}</td>
+          <td class="r time">${d?pace100(d.t,d.d):"—"}</td><td class="r">${sg?sp600Span(sg)+`<div class="pc">entre les ${sg.d}</div>`:"—"}</td><td class="tw">${tranchesHtml(x.e)}</td>
+          <td class="r tw">${x.sp!=null&&psp!=null?`<span class="dlt" style="color:${x.sp<psp?"var(--good)":x.sp>psp?"var(--lane)":"var(--muted)"}">${x.sp<psp?"plus régulier":x.sp>psp?"moins régulier":"identique"}</span><div class="pc">écart des 200 : ${fmt(x.sp)}, avant ${fmt(psp)} (${fmtDate(p.date)})</div>`:'<span class="muted">—</span>'}</td></tr>`}).join("")}${(()=>{
+          const row=(lbl,sub)=>{if(!sub.length)return"";const ds=sub.map(x=>done600(x.e)).filter(Boolean),same=ds.length&&ds.every(d=>d.d===ds[0].d);
+            const sgs=sub.map(x=>spreadSeg(x.e)).filter(Boolean),gs=sub.map(x=>segs600(x.e)).filter(g=>g.length),gd=gs[0]?.[0].d;
+            const A=gs.length&&gs.every(g=>g.every(y=>y.d===gd))?[...Array(Math.max(...gs.map(g=>g.length)))].map((_,i)=>avgOf(gs.map(g=>g[i]?.t))):[];
+            const pace=avgOf(ds.map(d=>Math.round(d.t*100/d.d)));
+            return`<tr class="foot"><td>${lbl} <span class="muted" style="font-weight:400">(${sub.length})</span></td><td class="r">${same?timeCell({d:ds[0].d,t:avgOf(ds.map(d=>d.t))}):"—"}</td><td class="r">${pace?fmt(pace):"—"}</td>
+              <td class="r">${sgs.length&&sgs.every(g=>g.d===sgs[0].d)?spreadSpan(avgOf(sgs.map(g=>g.v)),sgs[0].d):"—"}</td><td class="tw">${A.map((t,i)=>`${fmt(t)}${i?" "+dSpan(t-A[0],true):""}`).join(" · ")}</td><td></td></tr>`};
           const g=x=>String(x.a.gender||"").toUpperCase(),F=list.filter(x=>g(x)==="F"),M=list.filter(x=>g(x)==="M");
           return row("Moyenne filles",F)+row("Moyenne garçons",M)+row("Moyenne du groupe",list)})()}</tbody></table></div>`;
     }else{
-      const cols=NG.flatMap(([st,l])=>[[st+"_eau",st],[st+"_plot",st]]);
+      const NG0=NG,cols=NG.flatMap(([st,l])=>[[st+"_eau",st],[st+"_plot",st]]);
       const best=f=>{const v=present.map(([k])=>E[k][f]).filter(Boolean);return v.length?Math.min(...v):null};const B=Object.fromEntries(cols.map(([f])=>[f,best(f)]));
-      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th rowspan="2">Nageur</th>${NG.map(([,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr><tr>${NG.map(([st])=>st==="BACK"?`<th class="r sub">Poussée</th><th class="r sub">Départ</th>`:`<th class="r sub">Eau</th><th class="r sub">Plot</th>`).join("")}</tr></thead><tbody>${
-        present.map(([k,a])=>{const e=E[k];return`<tr><td class="ev">${esc(a.first)} ${esc(a.last)}</td>${NG.map(([st])=>{const w=e[st+"_eau"],p=e[st+"_plot"];
+      for(const NG of narrow()?NG0.map(x=>[x]):[NG0])h+=`<div class="card tblwrap tcard"><table class="rtab"><thead><tr><th rowspan="2">Nageur</th>${NG.map(([,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr><tr>${NG.map(([st])=>st==="BACK"?`<th class="r sub">Poussée</th><th class="r sub">Départ</th>`:`<th class="r sub">Eau</th><th class="r sub">Plot</th>`).join("")}</tr></thead><tbody>${
+        present.filter(([k])=>NG.some(([st])=>E[k][st+"_eau"]||E[k][st+"_plot"])).map(([k,a])=>{const e=E[k];return`<tr><td class="ev">${esc(a.first)} ${esc(a.last)}</td>${NG.map(([st])=>{const w=e[st+"_eau"],p=e[st+"_plot"];
           return`<td class="r${w&&w===B[st+"_eau"]?" pbc":""}">${w?fmt(w):"—"}</td><td class="r${p&&p===B[st+"_plot"]?" pbc":""}">${p?fmt(p):"—"}${w&&p?`<div>${dSpan(p-w,true)}</div>`:""}</td>`}).join("")}</tr>`}).join("")}</tbody></table></div>`;
     }
     h+=`</section>`}
-  h+=`<div class="legend">${type==="t400"?"Sous chaque 400 : ▼ secondes gagnées sur le 400 précédent (vert), ▲ secondes perdues (orange). Accélération 1→4 : secondes gagnées entre le premier et le dernier 400 ; plus c\u2019est grand, mieux le test est réussi. Paliers : nombre de 400 nagés au moins 1 s plus vite que le précédent (3/3 = progression complète). Classement par temps du dernier 400.":type==="t600"?"Sous les 2e et 3e 200 : écart avec le 1er 200. Écart max–min : différence entre le 200 le plus rapide et le plus lent ; vert ≤ 2 s, orange > 5 s. Classement du plus régulier au moins régulier. Moyennes filles / garçons : selon le sexe de la fiche nageur (entre parenthèses : nombre de nageurs) ; un nageur sans sexe renseigné ne compte que dans la moyenne du groupe.":"En vert : meilleur temps du groupe dans la colonne. Sous le temps plongé : écart avec le départ dans l'eau (gain du départ)."}</div>`;
+  h+=`<div class="legend">${type==="t400"?"Sous chaque 400 : ▼ secondes gagnées sur le 400 précédent (vert), ▲ secondes perdues (orange). Accélération 1→4 : secondes gagnées entre le premier et le dernier 400 ; plus c\u2019est grand, mieux le test est réussi. Paliers : nombre de 400 nagés au moins 1 s plus vite que le précédent (3/3 = progression complète). Classement par temps du dernier 400.":type==="t600"?"Tranches : temps de chaque 100 (ou de chaque 200 si seuls les passages 200 et 400 ont été pris) ; à côté, écart avec la première tranche. Écart max–min : différence entre la tranche la plus rapide et la plus lente ; entre les 100 vert ≤ 1 s, orange > 2.5 s ; entre les 200 vert ≤ 2 s, orange > 5 s. Non terminé : pas de temps du 600 ; temps, allure et écart sur la distance nagée ; jamais comparé à un autre test. vs test préc. : écart entre les 200 comparé à celui du dernier 600 terminé. Classement du plus régulier au moins régulier, les tests non terminés à la fin. Moyennes filles / garçons : selon le sexe de la fiche nageur (entre parenthèses : nombre de nageurs) ; un nageur sans sexe renseigné ne compte que dans la moyenne du groupe.":"En vert : meilleur temps du groupe dans la colonne. Sous le temps plongé : écart avec le départ dans l'eau (gain du départ)."}</div>`;
   v.innerHTML=h;bindTests();
 }
 function renderTests(){
@@ -443,35 +459,36 @@ function renderTests(){
       <button class="btn" id="tCreate">Créer</button><button class="btn ghost" id="tCancel">Annuler</button></div><div id="tNewMsg" class="msg"></div></div>`;
   if(!cur){v.innerHTML=h+`<div class="card empty-state"><b>Aucune séance de test</b>Crée une séance (25 m sprint, 4 × 400 NL ou 600 NL régulier), puis saisis les temps nageur par nageur.</div>`+histBlock();bindTests();return}
   /* Partie saisie : un 400 ou une nage à la fois (par défaut sur téléphone, une ligne courte par nageur), ou tout. */
-  const p4=T.p400??(narrow()?"1":"all"),p25=T.p25??(narrow()?T25[0][0]:"all");
+  const p4=T.p400??(narrow()?"1":"all"),p25=T.p25??(narrow()?T25[0][0]:"all"),p6=T.p600??(narrow()?"a":"all");
   const partSeg=(lbl,opts,cur,attr)=>`<span><label class="l">${lbl}</label><span class="seg" role="group" aria-label="${lbl}">${opts.map(([k,l])=>`<button data-${attr}="${k}" aria-pressed="${cur===k}">${l}</button>`).join("")}</span></span>`;
   h+=`<div class="ctl">${groupBar()}
-    ${cur.type==="t400"?partSeg("400",[["all","Tous"],...[1,2,3,4].map(i=>[String(i),"n° "+i])],p4,"p4"):cur.type==="s25"?partSeg("Nage",[["all","Toutes"],...T25],p25,"p25"):""}
+    ${cur.type==="t400"?partSeg("400",[["all","Tous"],...[1,2,3,4].map(i=>[String(i),"n° "+i])],p4,"p4"):cur.type==="s25"?partSeg("Nage",[["all","Toutes"],...T25],p25,"p25"):partSeg("Passages",[["all","Tous"],["a","100 à 300"],["b","400 à 600"]],p6,"p6")}
     ${cur.type==="t400"?`<label class="mchk"><input type="checkbox" id="tLac"${T.showLac?" checked":""}> FC</label>`:""}
     <span id="tStatus" class="msg" style="margin:0">${esc(T.status)}</span></div>
     ${cur.note?`<p class="muted" style="margin:-4px 0 10px">${esc(cur.note)}</p>`:""}`;
   const E=cur.entries||{},rows=testRoster(cur.type);
   const inp=(k,f,ph)=>{const val=E[k]?.[f];const kind=fieldKind(f);return`<input class="tin${kind!=="time"?" small":""}" inputmode="decimal" autocomplete="off" id="ti-${esc(k)}-${f}" data-k="${esc(k)}" data-f="${f}" value="${esc(showField(f,val))}" placeholder="${ph||""}" aria-label="${f}">`};
-  let t="";
+  const nm=a=>`<td class="nm">${esc(a.first)} ${esc(a.last)}</td>`,split=parts=>narrow()?parts.map(x=>[x]):[parts];
+  let t;
   if(cur.type==="s25"){
-    const N=p25==="all"?T25:T25.filter(([s])=>s===p25);
-    t=`<table class="tgrid" style="--n:2"><thead><tr><th rowspan="2">Nageur</th>${N.map(([s,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr>
+    t=split(p25==="all"?T25:T25.filter(([s])=>s===p25)).map(N=>`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${N.map(([s,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr>
       <tr>${N.map(([s])=>s==="BACK"?`<th class="c sub">Poussée</th><th class="c sub">Départ</th>`:`<th class="c sub">Eau</th><th class="c sub">Plot</th>`).join("")}</tr></thead><tbody>`+
-      rows.map(([k,a])=>`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td>${N.map(([s])=>`<td>${inp(k,s+"_eau","ss.cc")}</td><td>${inp(k,s+"_plot","ss.cc")}</td>`).join("")}</tr>`).join("")+`</tbody></table>`;
+      rows.map(([k,a])=>`<tr>${nm(a)}${N.map(([s])=>`<td>${inp(k,s+"_eau","ss.cc")}</td><td>${inp(k,s+"_plot","ss.cc")}</td>`).join("")}</tr>`).join("")+`</tbody></table>`);
   }else if(cur.type==="t400"){
-    const L=T.showLac,R=p4==="all"?[1,2,3,4]:[+p4],acc=R.includes(4);
-    t=`<table class="tgrid" style="--n:${L?3:2}"><thead><tr><th rowspan="2">Nageur</th>${R.map(i=>`<th colspan="${L?3:2}" class="c">400 n° ${i}</th>`).join("")}${acc?`<th rowspan="2" class="c">Accélération 1→4</th>`:""}</tr>
+    const L=T.showLac;
+    t=split(p4==="all"?[1,2,3,4]:[+p4]).map(R=>{const acc=R.includes(4)&&!narrow();
+      return`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${R.map(i=>`<th colspan="${L?3:2}" class="c">400 n° ${i}</th>`).join("")}${acc?`<th rowspan="2" class="c">Accélération 1→4</th>`:""}</tr>
       <tr>${R.map(()=>`<th class="c sub">Passage 200</th><th class="c sub">Temps 400</th>${L?`<th class="c sub">FC</th>`:""}`).join("")}</tr></thead><tbody>`+
-      rows.map(([k,a])=>{const e=E[k]||{};const d=e.r1&&e.r4?e.r4-e.r1:null;
-        return`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td>${R.map(i=>`<td>${inp(k,"p"+i,"m:ss.cc")}</td><td>${inp(k,"r"+i,"m:ss.cc")}<div class="pc" id="pc-${esc(k)}-${i}">${repCalc(e,i)}</div></td>${L?`<td>${inp(k,"h"+i,"bpm")}</td>`:""}`).join("")}
-        ${acc?`<td class="c calc" id="d14-${esc(k)}">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td>`:""}</tr>`}).join("")+`</tbody></table>`;
-  }else{
-    t=`<table class="tgrid" style="--n:3"><thead><tr><th>Nageur</th><th class="c">Passage 200</th><th class="c">Passage 400</th><th class="c">Temps 600</th><th class="c">Les trois 200</th><th class="c">Écart max–min</th></tr></thead><tbody>`+
       rows.map(([k,a])=>{const e=E[k]||{};
-        return`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td><td>${inp(k,"s1","m:ss.cc")}</td><td>${inp(k,"s2","m:ss.cc")}</td><td>${inp(k,"t","m:ss.cc")}</td>
-        <td class="c calc wide" id="l6-${esc(k)}">${e.s1||e.s2||e.t?lapsHtml(e):""}</td><td class="c calc" id="sp-${esc(k)}">${spreadSpan(spread600(e))}</td></tr>`}).join("")+`</tbody></table>`;
+        return`<tr>${nm(a)}${R.map(i=>`<td>${inp(k,"p"+i,"m:ss.cc")}</td><td>${inp(k,"r"+i,"m:ss.cc")}<div class="pc" id="pc-${esc(k)}-${i}">${repCalc(e,i)}</div></td>${L?`<td>${inp(k,"h"+i,"bpm")}</td>`:""}`).join("")}
+        ${acc?`<td class="c calc" id="d14-${esc(k)}">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td>`:""}</tr>`}).join("")+`</tbody></table>`});
+  }else{
+    const H=P600.map(([d,f])=>[f,f==="t"?"Temps 600":"Passage "+d]),parts=p6==="a"?[H.slice(0,3)]:p6==="b"?[H.slice(3)]:narrow()?[H.slice(0,3),H.slice(3)]:[H];
+    t=parts.map(G=>{const last=G.some(([f])=>f==="t");
+      return`<table class="tgrid"><thead><tr><th>Nageur</th>${G.map(([,l])=>`<th class="c">${l}</th>`).join("")}</tr></thead><tbody>`+
+      rows.map(([k,a])=>`<tr>${nm(a)}${G.map(([f])=>`<td>${inp(k,f,"m:ss.cc")}</td>`).join("")}</tr>${last?`<tr class="calc"><td colspan="${G.length+1}"><div class="pc" id="l6-${esc(k)}">${calc600(E[k]||{})}</div></td></tr>`:""}`).join("")+`</tbody></table>`});
   }
-  h+=`<div class="card tblwrap">${t}</div><div class="legend">Saisie : 13.45 · 1:05.30 · 4:32.1 ou 4.32.10. Chaque valeur est enregistrée dès que tu quittes la case (Tab ou Entrée). Case vide = pas de mesure.</div>`;
+  h+=t.map(x=>`<div class="card tblwrap tcard">${x}</div>`).join("")+`<div class="legend">Saisie : 13.45 · 1:05.30 · 4:32.1 ou 4.32.10. Chaque valeur est enregistrée dès que tu quittes la case (Tab ou Entrée). Case vide = pas de mesure.${cur.type==="t600"?" Passages = temps cumulés (100, 200… depuis le départ). Sans temps du 600, le test est non terminé : ses 100 et son allure sont affichés, mais il n'est comparé à aucun autre test.":""}</div>`;
   v.innerHTML=h+histBlock();bindTests();
 }
 function histBlock(){
@@ -483,24 +500,21 @@ function histBlock(){
   if(!s25.length&&!s4.length&&!s1.length)return h+`<div class="card empty-state"><b>Aucun test enregistré</b>Les résultats de ce nageur apparaîtront ici après la première saisie.</div></section>`;
   const best=(list,f)=>{const v=list.map(s=>s.entries[k][f]).filter(x=>x);return v.length?Math.min(...v):null};
   const cell=(v,b)=>v?`<td class="r${v===b?" pbc":""}">${fmt(v)}</td>`:`<td class="r muted">—</td>`;
-  if(s25.length){const cols=T25.flatMap(([s,l])=>[[s+"_eau",l+(s==="BACK"?" poussée":" eau")],[s+"_plot",l+(s==="BACK"?" départ":" plot")]]);
-    h+=`<h4 class="sh" style="font-size:16px;margin:12px 0 6px">25 m sprint</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th>${cols.map(([,l])=>`<th class="r">${l}</th>`).join("")}</tr></thead><tbody>${
-      s25.slice().reverse().map(s=>`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${cols.map(([f])=>cell(s.entries[k][f],best(s25.filter(x=>x.course===s.course),f))).join("")}</tr>`).join("")}</tbody></table></div>`}
+  if(s25.length){const ST=T25.filter(([st])=>s25.some(s=>s.entries[k][st+"_eau"]||s.entries[k][st+"_plot"])); // nages testées seulement ; une par tableau sur téléphone
+    h+=`<h4 class="sh" style="font-size:16px;margin:12px 0 6px">25 m sprint</h4>`+(narrow()?ST.map(x=>[x]):[ST]).map(G=>{const cols=G.flatMap(([s,l])=>[[s+"_eau",l+(s==="BACK"?" poussée":" eau")],[s+"_plot",l+(s==="BACK"?" départ":" plot")]]);
+      return`<div class="card tblwrap tcard"><table class="rtab"><thead><tr><th>Date</th>${cols.map(([,l])=>`<th class="r">${l}</th>`).join("")}</tr></thead><tbody>${
+      s25.slice().reverse().filter(s=>cols.some(([f])=>s.entries[k][f])).map(s=>`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${cols.map(([f])=>cell(s.entries[k][f],best(s25.filter(x=>x.course===s.course),f))).join("")}</tr>`).join("")}</tbody></table></div>`}).join("")}
   if(s4.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">4 × 400 NL</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}</tr></thead><tbody>${
-      s4.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${[1,2,3,4].map(i=>`<td class="r">${e["r"+i]?fmt(e["r"+i]):"—"}${half400(e,i)?`<div class="pc">${half400(e,i)}</div>`:""}${e["l"+i]!=null?` <span class="muted">· ${e["l"+i]} mmol</span>`:""}${e["h"+i]!=null?` <span class="muted">· ${e["h"+i]} bpm</span>`:""}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>`}
-  if(s1.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">600 NL régulier</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th><th class="r">Les trois 200</th><th class="r">Écart max–min</th><th class="r">Temps 600</th></tr></thead><tbody>${
-      s1.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td><td class="r">${lapsHtml(e)}</td><td class="r">${spreadSpan(spread600(e))}</td><td class="r">${e.t?fmt(e.t):"—"}</td></tr>`}).join("")}</tbody></table></div>`}
+      s4.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${[1,2,3,4].map(i=>`<td class="r">${e["r"+i]?fmt(e["r"+i]):"—"}${half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol</div>`:""}${e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>`}
+  if(s1.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">600 NL régulier</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th><th class="r">Temps</th><th class="r">Allure /100</th><th class="r">Écart max–min</th><th class="x">Tranches</th></tr></thead><tbody>${
+      s1.slice().reverse().map(s=>{const e=s.entries[k],d=done600(e),sg=spreadSeg(e);return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span>${d&&d.d<600?`<div>${unfinished600(e)}</div>`:""}</td><td class="r">${d?fmt(d.t):"—"}</td><td class="r">${d?pace100(d.t,d.d):"—"}</td><td class="r">${sg?sp600Span(sg)+`<div class="pc">entre les ${sg.d}</div>`:"—"}</td><td class="tw">${tranchesHtml(e)}</td></tr>`}).join("")}</tbody></table></div>`}
   return h+`<div class="legend">En vert : meilleur temps du nageur sur ce test (25 m : comparé dans le même bassin).</div></section>`;
 }
-/* Téléphone : chaque ligne de tableau devient une fiche (CSS) ; chaque case reçoit le titre de sa colonne dans data-l.
-   Colonnes groupées (400 n° 1, Pap…) : le nom du groupe n'est écrit que sur la première case du groupe. */
-function labelCells(root){root.querySelectorAll("table.rtab,table.tgrid").forEach(t=>{const g=[];
-  [...(t.tHead?.rows||[])].forEach((r,ri)=>{let c=0;for(const th of r.cells){while(g[ri]?.[c]!=null)c++;
-    for(let i=0;i<th.colSpan;i++)for(let j=0;j<th.rowSpan;j++)(g[ri+j]??=[])[c+i]=th.textContent.trim();c+=th.colSpan}});
-  /* Saisie d'un seul 400 ou d'une seule nage : le sélecteur la nomme déjà. Sinon le groupe sur sa propre ligne, les cases voisines alignées. */
-  const top=g[0]||[],sub=g.at(-1)||[],one=t.classList.contains("tgrid")&&new Set(top.filter((x,i)=>x!==sub[i])).size<2;
-  const lab=sub.map((x,i)=>top[i]===x||one?x:(top[i]!==top[i-1]?top[i]:"")+"\n"+x);
-  for(const tr of t.tBodies[0]?.rows||[]){let c=0;for(const td of tr.cells){td.dataset.l=lab[c]||"";c+=td.colSpan}}})}
+/* Téléphone : le tableau reste en colonnes. Les colonnes marquées x passent sur une ligne sous la leur (titre devant chaque valeur), xh sont masquées. */
+function compactRows(root){root.querySelectorAll("table.rtab").forEach(t=>{const hs=[...(t.tHead?.rows[0]?.cells||[])],xs=hs.map(th=>th.classList.contains("x")?"x":th.classList.contains("xh")?"xh":"");
+  if(!xs.some(Boolean))return;const vis=xs.filter(x=>!x).length;
+  for(const tr of[...(t.tBodies[0]?.rows||[])]){const d=[];[...tr.cells].forEach((td,i)=>{if(!xs[i])return;td.classList.add(xs[i]);if(xs[i]==="x"&&!/^—?$/.test(td.textContent.trim()))d.push(`<span class="dl">${hs[i].textContent.trim()}</span> ${td.innerHTML}`)});
+    if(d.length)tr.insertAdjacentHTML("afterend",`<tr class="det${tr.classList.contains("foot")?" foot":""}"><td colspan="${vis}">${d.join(" · ")}</td></tr>`)}})}
 function bindTests(){
   const v=$("viewTests");
   $("tSel")?.addEventListener("change",e=>{T.cur=e.target.value;T.confirmDel=false;saveT();renderTests()});
@@ -510,7 +524,8 @@ function bindTests(){
   v.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{T.group=b.dataset.tg;saveT();renderTests()});
   v.querySelectorAll("[data-p4]").forEach(b=>b.onclick=()=>{T.p400=b.dataset.p4;saveT();renderTests()});
   v.querySelectorAll("[data-p25]").forEach(b=>b.onclick=()=>{T.p25=b.dataset.p25;saveT();renderTests()});
-  labelCells(v);
+  v.querySelectorAll("[data-p6]").forEach(b=>b.onclick=()=>{T.p600=b.dataset.p6;saveT();renderTests()});
+  compactRows(v);
   if(!$("tNewBtn"))return;
   $("tNewBtn").onclick=()=>{$("tNew").hidden=false;$("tDate").focus()};
   $("tCancel").onclick=()=>{$("tNew").hidden=true};
@@ -526,13 +541,15 @@ function bindTests(){
   $("tHist")?.addEventListener("change",e=>{T.hist=e.target.value;saveT();renderTests()});
   v.querySelectorAll(".tin").forEach(i=>{
     i.addEventListener("change",()=>{const k=i.dataset.k,f=i.dataset.f,val=parseField(f,i.value);
-      if(Number.isNaN(val)){i.classList.add("bad");setStatus(fieldKind(f)==="time"?(/^r\d$/.test(f)?"Temps de 400 attendu entre 3:00 et 10:00 (ex. 4:32.10).":/^p\d$/.test(f)?"Passage au 200 attendu entre 1:20 et 5:00, plus court que le temps du 400 (ex. 2:15.30).":f==="s1"?"Passage au 200 attendu entre 1:40 et 5:00.":f==="s2"?"Passage au 400 attendu entre 3:20 et 10:00 (temps cumulé).":f==="t"?"Temps final du 600 attendu entre 5:00 et 15:00 (ex. 7:45.3).":"Temps de 25 m attendu entre 8 et 60 s (ex. 13.45)."):fieldKind(f)==="lac"?"Lactate attendu entre 0 et 30 mmol/L.":"FC attendue entre 40 et 230.",true);return}
+      if(Number.isNaN(val)){i.classList.add("bad");setStatus(fieldKind(f)==="time"?(/^r\d$/.test(f)?"Temps de 400 attendu entre 3:00 et 10:00 (ex. 4:32.10).":/^p\d$/.test(f)?"Passage au 200 attendu entre 1:20 et 5:00, plus court que le temps du 400 (ex. 2:15.30).":f==="t"?"Temps final du 600 attendu entre 5:00 et 15:00 (ex. 7:45.3).":P600.some(([,g])=>g===f)?(d=>`Passage au ${d} attendu entre ${fmt(d*50)} et ${fmt(d*150)} (temps cumulé).`)(P600.find(([,g])=>g===f)[0]):"Temps de 25 m attendu entre 8 et 60 s (ex. 13.45)."):fieldKind(f)==="lac"?"Lactate attendu entre 0 et 30 mmol/L.":"FC attendue entre 40 et 230.",true);return}
       if(/^[rp]\d$/.test(f)&&val!=null){const c0=T.sessions.find(s=>s.id===T.cur),e0=(c0&&c0.entries&&c0.entries[k])||{},n=f.slice(1),pp=f[0]==="p"?val:e0["p"+n],rr=f[0]==="r"?val:e0["r"+n];
         if(pp&&rr&&(pp>=rr||pp<rr*.4)){i.classList.add("bad");setStatus("Le passage au 200 doit être plus court que le temps du 400, et en être au moins 40 %.",true);return}}
+      if(P600.some(([,g])=>g===f)&&val!=null){const c0=T.sessions.find(s=>s.id===T.cur),e0=c0?.entries?.[k]||{},q=P600.map(([,g])=>g===f?val:e0[g]).filter(Boolean);
+        if(q.some((x,j)=>j&&x<=q[j-1])){i.classList.add("bad");setStatus("Les passages doivent augmenter : 100 < 200 < … < 600 (temps cumulés depuis le départ).",true);return}}
       i.classList.remove("bad");i.value=showField(f,val);
       const cur=T.sessions.find(s=>s.id===T.cur);if(cur)cur.entries={...(cur.entries||{}),[k]:{...(cur.entries?.[k]||{}),[f]:val}};
       writeEntry(T.cur,k,f,val);
-      if(cur&&/^(s1|s2|t)$/.test(f)){const e=cur.entries[k]||{};const l=document.getElementById(`l6-${k}`),sp=document.getElementById(`sp-${k}`);if(l)l.innerHTML=lapsHtml(e);if(sp)sp.innerHTML=spreadSpan(spread600(e))}
+      if(cur&&P600.some(([,g])=>g===f)){const l=document.getElementById(`l6-${k}`);if(l)l.innerHTML=calc600(cur.entries[k]||{})}
       if(cur&&/^[rp]\d$/.test(f)){const e=cur.entries[k]||{};for(const j of[1,2,3,4]){const el=document.getElementById(`pc-${k}-${j}`);if(el)el.innerHTML=repCalc(e,j)}
         const d=document.getElementById(`d14-${k}`);if(d)d.innerHTML=e.r1&&e.r4?stepSpan(e.r1,e.r4):""}});
     i.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const all=[...v.querySelectorAll(".tin")],n=all[all.indexOf(i)+1];if(n)n.focus();else i.blur()}});

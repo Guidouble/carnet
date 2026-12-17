@@ -135,24 +135,37 @@ section+section{margin-top:22px}
 .rtab .dlt{font-variant-numeric:tabular-nums;font-weight:600}
 .rtab tr.foot td{background:var(--sunk);font-weight:600}
 .rtab th.sub{font-size:11px;padding-top:0}
-/* Onglet Tests : nom figé quand la grille de saisie défile ; sur téléphone, une fiche par ligne (titre de colonne au-dessus de chaque valeur, data-l). */
-.tgrid td.nm,.tgrid thead tr:first-child th:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
+/* Onglet Tests : nom figé quand un tableau défile. Téléphone : tableaux en colonnes resserrés ; colonnes x sur une ligne sous le nageur (tr.det), xh masquées, .dsk masqués. */
+.tgrid td.nm,.tgrid thead tr:first-child th:first-child,#viewTests .rtab :is(td,th):first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
+#viewTests .rtab tr.foot td:first-child{background:var(--sunk)}
 .tgrid td.calc{padding-top:10px}
+.tgrid tr:has(+tr.calc) td{border-bottom:0}
+.tgrid tr.calc td{padding:0 12px 8px}
+.tgrid tr.calc .pc{text-align:left;font-size:12px}
+.tcard+.tcard{margin-top:12px}
+.rtab tr.det{display:none}
+.rtab td.tw{white-space:normal;min-width:180px}
+.nw{white-space:nowrap}
+.rtab .dl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 #viewTests .seg{flex-wrap:wrap}
 #viewTests .seg button{white-space:nowrap}
+@media (min-width:641px){.rtab tr:has(+tr.det:last-child) td{border-bottom:0}}
 @media (max-width:640px){
-  #viewTests :is(.rtab,.tgrid),#viewTests :is(.rtab,.tgrid) tbody{display:block}
-  #viewTests :is(.rtab,.tgrid) thead{display:none}
-  #viewTests :is(.rtab,.tgrid) tr{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:8px 12px;padding:10px 12px;border-bottom:1px solid var(--line)}
-  #viewTests :is(.rtab,.tgrid) tr:last-child{border-bottom:0}
-  #viewTests :is(.rtab,.tgrid) td{padding:0;border:0;background:none;text-align:left;white-space:normal;position:static}
-  #viewTests :is(.rtab,.tgrid) td:first-child{grid-column:1/-1;font-weight:600}
-  #viewTests :is(.rtab,.tgrid) td:not(:first-child)[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px;white-space:pre-line}
-  #viewTests :is(.rtab,.tgrid) td:empty{display:none}
-  #viewTests .rtab tr.foot{background:var(--sunk)}
-  #viewTests .tgrid td.wide{grid-column:span 2}
-  #viewTests .pc{text-align:left}
-  #viewTests .tin{width:100%;font-size:16px} /* 16 px : Safari ne zoome pas sur la case */
+  #viewTests :is(.rtab,.tgrid) :is(th,td){padding:7px 4px;white-space:normal}
+  #viewTests .rtab .time{font-size:15px}
+  #viewTests :is(.rtab,.tgrid) :is(th,td):first-child{padding-left:10px}
+  #viewTests :is(.rtab,.tgrid) th{font-size:11px;letter-spacing:.03em}
+  #viewTests .rtab td{font-size:14px}
+  #viewTests .rtab :is(.x,.xh),#viewTests .dsk{display:none}
+  #viewTests .rtab tr.det{display:table-row}
+  #viewTests .rtab tr.det td{position:static;padding:0 10px 8px;font-size:13px;line-height:1.6}
+  #viewTests .rtab tr.det td div{display:inline;margin-left:4px}
+  #viewTests .rtab tr:has(+tr.det) td{border-bottom:0}
+  #viewTests .tin{font-size:16px;width:76px;padding:5px 4px} /* 16 px : Safari ne zoome pas sur la case */
+  #viewTests .tin.small{width:52px}
+  #viewTests td:first-child .pc{text-align:left}
+  #viewTests .rtab tr.det .time{font-size:inherit}
+  #viewTests .rtab .dl{white-space:nowrap}
 }
 td.pbc{color:var(--good);font-weight:600}
 @media (max-width:760px){
