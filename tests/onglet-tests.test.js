@@ -68,3 +68,19 @@ test("Profil vitesse / endurance : 25 m plot à 6 semaines au plus, sinon test s
   const p=C.profilePairs("zbinden-zoe","Regio Élite");
   assert.deepEqual(J(p.orphans),["2026-06-01"]);assert.equal(p.pairs.length,1);
   assert.ok(Math.abs(p.pairs[0].idx-(600/406)/(25/12.5))<1e-9)});
+
+test("600 : passages tous les 100, test non terminé (filles arrêtées à 500 m), anciens tests aux 200",()=>{
+  const full={c1:6600,s1:13350,c3:20150,s2:26970,c5:33810,t:40520},cinq={c1:6640,s1:13430,c3:20270,s2:27130,c5:34010};
+  assert.deepEqual(J(C.segs600(full).map(g=>[g.d,g.t])),[[100,6600],[100,6750],[100,6800],[100,6820],[100,6840],[100,6710]]);
+  assert.deepEqual(J(C.done600(cinq)),{d:500,t:34010});assert.deepEqual(J(C.spreadSeg(cinq)),{d:100,v:240});
+  assert.equal(C.spread600(cinq),null,"non terminé : pas d'écart des 200, donc pas de comparaison");
+  const ancien={s1:13300,s2:26900,t:40600};assert.deepEqual(J(C.spreadSeg(ancien)),{d:200,v:400});assert.equal(C.spread600(ancien),400);
+  assert.equal(C.spreadSeg({s1:13300,c3:20100,t:40600}),null,"tranches de longueurs différentes");
+  assert.equal(C.parseField("c1","1:06.00"),6600);assert.ok(Number.isNaN(C.parseField("c1","2:40")),"passage 100 entre 50 s et 2:30");
+  assert.equal(C.parseField("c5","5:38.10"),33810);assert.ok(Number.isNaN(C.parseField("c5","3:59")))});
+
+test("600 non terminé : jamais dans « Dernier test vs précédent », son dernier 600 terminé y reste",()=>{
+  const s6=(date,e)=>({id:date+"__t600",date,type:"t600",course:"SCM",entries:{"zbinden-zoe":e}});T.group="all";
+  T.sessions=[s6("2026-10-08",{s1:13500,s2:27300,t:41200}),s6("2026-11-26",{s1:13300,s2:26900,t:40600}),s6("2026-12-16",{c1:6640,s1:13430,c3:20270,s2:27130,c5:34010})];
+  const r=C.lastPairs("t600",C.testRoster("t600"),e=>e?.t);
+  assert.deepEqual(J(r.list.map(x=>[x.L.date,x.A.date])),[["2026-11-26","2026-10-08"]])});

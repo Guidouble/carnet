@@ -88,21 +88,23 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       assert.ok(S40.fiches.every(f=>!f.includes("Team Manager")));
       assert.deepEqual(A.errs,[])});
 
-    await t.test("Tests sur téléphone (390 px) : une fiche par nageur, rien à faire défiler de côté",async()=>{
+    await t.test("Tests sur téléphone (390 px) : tableaux en colonnes, rien à faire défiler de côté",async()=>{
       await A.setViewportSize({width:390,height:844});await tab(A,"tabTests");
       const side=()=>A.evaluate(()=>{const v=document.getElementById("viewTests");return[v.scrollWidth>v.clientWidth+1,...[...v.querySelectorAll(".tblwrap")].map(w=>w.scrollWidth>w.clientWidth+1)].filter(Boolean).length});
-      const label=sel=>A.evaluate(s=>getComputedStyle(document.querySelector(s),"::before").content,sel);
+      const shown=sel=>A.evaluate(s=>[...document.querySelectorAll(s)].filter(e=>getComputedStyle(e).display!=="none").length,sel);
       assert.equal(await side(),0,"saisie");
       assert.deepEqual(await A.evaluate(()=>[...document.querySelectorAll("[data-p4]")].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.dataset.p4)),["1"],"un 400 à la fois par défaut");
-      assert.equal(await label("#viewTests .tgrid tbody tr td:nth-child(3)"),'"Temps 400"');
-      assert.equal(await A.evaluate(()=>document.querySelector("#viewTests .tgrid tbody td.nm").textContent),await A.evaluate(()=>document.querySelector("#viewTests .tgrid tbody tr").cells[0].textContent));
+      assert.equal(await shown("#viewTests .tgrid thead"),1,"titres des colonnes en haut du tableau");
       await A.click('[data-p4="all"]');await A.waitForTimeout(150);assert.equal(await side(),0,"les quatre 400");
-      assert.equal(await label("#viewTests .tgrid tbody tr td:nth-child(2)"),'"400 n° 1\\a Passage 200"');
+      assert.equal(await shown("#viewTests .tgrid"),4,"un tableau par 400, empilés");
       await A.click('[data-tm="results"]');
-      for(const rt of["t400","t600","s25","profil"]){await A.click(`[data-rt="${rt}"]`);await A.waitForTimeout(150);assert.equal(await side(),0,"résultats "+rt)}
+      for(const rt of["t400","t600","s25","profil"]){await A.click(`[data-rt="${rt}"]`);await A.waitForTimeout(150);assert.equal(await side(),0,"résultats "+rt);
+        if(rt==="t400"){assert.ok(await shown("#viewTests .rtab tr.det")>0,"accélération, paliers, allure sous le nageur");assert.equal(await shown("#viewTests .rtab td.x"),0)}}
       await shot(A,"0-admin-tests-telephone");
       await A.click('[data-tm="entry"]');await A.click('[data-p4="1"]');await A.evaluate(()=>{T.p400=undefined;saveT()});
-      await A.setViewportSize({width:1280,height:900});await tab(A,"tabComp");assert.deepEqual(A.errs,[])});
+      await A.setViewportSize({width:1280,height:900});await tab(A,"tabTests");
+      assert.equal(await shown("#viewTests .rtab tr.det"),0,"ordinateur : pas de ligne sous le nageur");
+      await tab(A,"tabComp");assert.deepEqual(A.errs,[])});
 
     await t.test("admin : bouton « Mes nageurs » = Regio Élite et Regio Espoir cochés",async()=>{
       await tab(A,"tabAth");await A.click("#mineBtn");await A.waitForSelector("#minePanel:not([hidden])");
