@@ -135,6 +135,25 @@ section+section{margin-top:22px}
 .rtab .dlt{font-variant-numeric:tabular-nums;font-weight:600}
 .rtab tr.foot td{background:var(--sunk);font-weight:600}
 .rtab th.sub{font-size:11px;padding-top:0}
+/* Onglet Tests : nom figé quand la grille de saisie défile ; sur téléphone, une fiche par ligne (titre de colonne au-dessus de chaque valeur, data-l). */
+.tgrid td.nm,.tgrid thead tr:first-child th:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
+.tgrid td.calc{padding-top:10px}
+#viewTests .seg{flex-wrap:wrap}
+#viewTests .seg button{white-space:nowrap}
+@media (max-width:640px){
+  #viewTests :is(.rtab,.tgrid),#viewTests :is(.rtab,.tgrid) tbody{display:block}
+  #viewTests :is(.rtab,.tgrid) thead{display:none}
+  #viewTests :is(.rtab,.tgrid) tr{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:8px 12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  #viewTests :is(.rtab,.tgrid) tr:last-child{border-bottom:0}
+  #viewTests :is(.rtab,.tgrid) td{padding:0;border:0;background:none;text-align:left;white-space:normal;position:static}
+  #viewTests :is(.rtab,.tgrid) td:first-child{grid-column:1/-1;font-weight:600}
+  #viewTests :is(.rtab,.tgrid) td:not(:first-child)[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px;white-space:pre-line}
+  #viewTests :is(.rtab,.tgrid) td:empty{display:none}
+  #viewTests .rtab tr.foot{background:var(--sunk)}
+  #viewTests .tgrid td.wide{grid-column:span 2}
+  #viewTests .pc{text-align:left}
+  #viewTests .tin{width:100%;font-size:16px} /* 16 px : Safari ne zoome pas sur la case */
+}
 td.pbc{color:var(--good);font-weight:600}
 @media (max-width:760px){
   .wrap{grid-template-columns:minmax(0,1fr)}

@@ -1,0 +1,70 @@
+/* Onglet Tests (carnet.js) : lecture des temps, indicateurs du 4 × 400 et du 600, « Dernier test vs précédent », profil vitesse / endurance. */
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const C=require("./load-carnet.js")();
+const {S,T}=C;
+const J=x=>JSON.parse(JSON.stringify(x));
+Object.assign(S.athletes,{
+  "abbet-ana":{first:"Ana",last:"Abbet",group:"Regio Espoir"},"berset-bea":{first:"Bea",last:"Berset",group:"Regio Espoir"},
+  "cuenod-cal":{first:"Cal",last:"Cuénod",group:"Regio Espoir"},"dubois-dan":{first:"Dan",last:"Dubois",group:"Regio Espoir"},
+  "zbinden-zoe":{first:"Zoé",last:"Zbinden",group:"Regio Élite"}});
+const FULL={r1:28000,r2:27800,r3:27500,r4:27000};
+const s400=(date,keys)=>({id:date+"__t400",date,type:"t400",course:"SCM",entries:Object.fromEntries(keys.map(k=>[k,{...FULL}]))});
+const has400=e=>e&&[1,2,3,4].some(i=>e["r"+i]);
+
+test("parseTime / parseField : formats acceptés, clavier décimal du téléphone (virgules), bornes",()=>{
+  assert.equal(C.parseTime("13.45"),1345);assert.equal(C.parseTime("1:05.30"),6530);
+  for(const s of["4:32.1","4.32.10","4,32,10","4'32.10"])assert.equal(C.parseTime(s),27210,s);
+  assert.equal(C.parseTime(""),null);assert.ok(Number.isNaN(C.parseTime("abc")));
+  assert.equal(C.parseField("r1","4:32.10"),27210);assert.ok(Number.isNaN(C.parseField("r1","13.45")),"un temps de 25 m dans un 400");
+  assert.equal(C.parseField("FREE_plot","13,45"),1345);assert.equal(C.parseField("h1","150"),150);
+  assert.ok(Number.isNaN(C.parseField("h1","150.5")));assert.equal(C.parseField("t",""),null)});
+
+test("4 × 400 : paliers et statut ; 600 : statut",()=>{
+  assert.equal(C.paliers(FULL),3);assert.equal(C.paliers({...FULL,r3:27750}),2,"0.50 s de mieux ne compte pas");assert.equal(C.paliers({r1:1}),null);
+  const st=(a,b)=>C.statusOf(a,b)?.[0];
+  assert.equal(st(FULL,{...FULL,r4:26900}),"Progrès");assert.equal(st(FULL,{...FULL,r4:27100}),"À revoir");
+  assert.equal(st(FULL,{...FULL,r1:28600,r4:27050}),"Gestion seule");assert.equal(st(FULL,{...FULL,r1:28400,r4:27050}),"Stable","4.50 s d’accélération en plus : sous le seuil de 5 s");assert.equal(st(FULL,{...FULL,r4:27050}),"Stable");
+  const s6=(a,b)=>C.status600(a,b)?.[0],A={s1:13500,s2:27300,t:41200};
+  assert.equal(s6(A,{...A,t:41000}),"Progrès");assert.equal(s6(A,{...A,t:41300}),"À revoir");
+  assert.equal(s6({s1:13000,s2:27000,t:41200},{s1:13600,s2:27400,t:41200}),"Plus régulier")});
+
+test("Dernier test vs précédent : un rattrapage ne cache plus les autres nageurs",()=>{
+  T.group="all";
+  T.sessions=[s400("2026-09-01",["dubois-dan"]),s400("2026-10-01",["dubois-dan"]),s400("2026-10-06",["abbet-ana","berset-bea","cuenod-cal"]),
+    s400("2026-11-24",["abbet-ana","berset-bea"]),s400("2026-12-01",["cuenod-cal"])];
+  const r=C.lastPairs("t400",C.testRoster("t400"),has400);
+  assert.equal(r.B.date,"2026-12-01");
+  assert.deepEqual(J(r.list.map(x=>[x.k,x.L.date,x.A.date,x.own])),[
+    ["abbet-ana","2026-11-24","2026-10-06",true],["berset-bea","2026-11-24","2026-10-06",true],["cuenod-cal","2026-12-01","2026-10-06",false]],
+    "Dan, testé pour la dernière fois 2 mois avant, n'est pas affiché")});
+
+test("Dernier test vs précédent : l'autre groupe testé plus tard ne vide pas la comparaison",()=>{
+  T.sessions=[s400("2026-06-01",["zbinden-zoe"]),s400("2026-10-06",["abbet-ana"]),s400("2026-11-24",["abbet-ana"]),s400("2026-12-10",["zbinden-zoe"])];
+  T.group="Regio Espoir";let r=C.lastPairs("t400",C.testRoster("t400"),has400);
+  assert.equal(r.B.date,"2026-11-24");assert.deepEqual(J(r.list.map(x=>x.k)),["abbet-ana"]);
+  T.group="all";r=C.lastPairs("t400",C.testRoster("t400"),has400);
+  assert.deepEqual(J(r.list.map(x=>x.k)),["abbet-ana","zbinden-zoe"],"Ana (24.11) reste dans les 3 semaines avant le 10.12");
+  T.group="all"});
+
+test("25 m : même logique, nage par nage, même bassin",()=>{
+  const s25=(date,keys,course="SCM")=>({id:date+"__s25",date,type:"s25",course,entries:Object.fromEntries(keys.map((k,i)=>[k,{FREE_eau:1300+i,FREE_plot:1250+i}]))});
+  T.sessions=[s25("2026-09-15",["abbet-ana","berset-bea","cuenod-cal"]),s25("2026-11-03",["abbet-ana","berset-bea"]),s25("2026-11-10",["cuenod-cal"])];T.n25="FREE";
+  const h=C.cmp25(C.testRoster("s25"));
+  for(const n of["Ana Abbet","Bea Berset","Cal Cuénod"])assert.ok(h.includes(n),n);
+  assert.ok(h.includes("dernier test 10.11.2026"));assert.equal(h.split("test du 03.11.2026").length-1,2);
+  T.sessions.push(s25("2026-11-17",["berset-bea"],"LCM"));
+  assert.ok(C.cmp25(C.testRoster("s25")).includes("test du 03.11.2026 · 25 m"),"bassin différent du dernier test signalé");
+  T.n25=undefined});
+
+test("« Tous » : le groupe qui fait d'habitude le test d'abord",()=>{
+  T.group="all";
+  assert.equal(C.testRoster("t400")[0][1].group,"Regio Espoir");assert.equal(C.testRoster("t600")[0][1].group,"Regio Élite");
+  assert.equal(C.testRoster("s25")[0][1].group,"Regio Élite")});
+
+test("Profil vitesse / endurance : 25 m plot à 6 semaines au plus, sinon test sans profil",()=>{
+  T.sessions=[{date:"2026-11-03",type:"s25",course:"SCM",entries:{"zbinden-zoe":{FREE_plot:1250}}},
+    {date:"2026-11-26",type:"t600",course:"SCM",entries:{"zbinden-zoe":{t:40600}}},{date:"2026-06-01",type:"t600",course:"SCM",entries:{"zbinden-zoe":{t:42000}}}];
+  const p=C.profilePairs("zbinden-zoe","Regio Élite");
+  assert.deepEqual(J(p.orphans),["2026-06-01"]);assert.equal(p.pairs.length,1);
+  assert.ok(Math.abs(p.pairs[0].idx-(600/406)/(25/12.5))<1e-9)});

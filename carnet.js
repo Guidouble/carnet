@@ -185,7 +185,7 @@ const T25=[["FLY","Pap"],["BACK","Dos"],["BREAST","Brasse"],["FREE","NL"]];
 const T={sessions:[],cur:null,group:"all",hist:null,showLac:true,confirmDel:false,status:""};
 try{Object.assign(T,JSON.parse(localStorage.getItem("ct-tests")||"{}"),{sessions:[],confirmDel:false,status:""})}catch(e){}
 if(T.group==="Elite")T.group="Regio Élite";else if(T.group==="Espoir")T.group="Regio Espoir";
-function saveT(){try{localStorage.setItem("ct-tests",JSON.stringify({cur:T.cur,group:T.group,hist:T.hist,showLac:T.showLac,mode:T.mode,rtype:T.rtype,n25:T.n25}))}catch(e){}}
+function saveT(){try{localStorage.setItem("ct-tests",JSON.stringify({cur:T.cur,group:T.group,hist:T.hist,showLac:T.showLac,mode:T.mode,rtype:T.rtype,n25:T.n25,p400:T.p400,p25:T.p25}))}catch(e){}}
 function parseTime(s){
   s=String(s).trim().replace(/,/g,".").replace(/'/g,":");if(!s)return null;let m;
   if((m=s.match(/^(\d+)[:.](\d{1,2})\.(\d{1,2})$/)))return(+m[1]*60+ +m[2])*100+ +m[3].padEnd(2,"0");
@@ -211,7 +211,9 @@ function writeEntry(docId,k,f,v){
   writeQ[docId]=(writeQ[docId]||Promise.resolve()).then(run).then(()=>setStatus("Enregistré"),err=>setStatus("Échec de l'enregistrement ("+(err.code||"erreur")+"). Ressaisis la valeur.",true));
 }
 function setStatus(t,bad){T.status=t;const el=$("tStatus");if(el){el.textContent=t;el.className="msg"+(bad?" err":"")}}
-function testRoster(){const g=rosterList();return(T.group==="all"?[...g[ELITE],...g[ESPOIR],...g.Autres]:g[T.group]||[])}
+/* « Tous » : le groupe qui fait d'habitude ce test d'abord (4 × 400 = Espoir, 600 = Élite, comme le profil vitesse / endurance). */
+function testRoster(type){const g=rosterList(),o=type==="t400"?[ESPOIR,ELITE]:[ELITE,ESPOIR];return(T.group==="all"?[...g[o[0]],...g[o[1]],...g.Autres]:g[T.group]||[])}
+const narrow=()=>matchMedia("(max-width:640px)").matches;
 /* Écarts : négatif = plus rapide (vert), positif = plus lent (orange). */
 function dSpan(d,small){if(d==null||Number.isNaN(d))return"";const c=d<0?"var(--good)":d>0?"var(--lane)":"var(--muted)";
   return`<span class="dlt" style="color:${c}${small?";font-size:11px":""}">${d<0?"−":d>0?"+":"±"}${fmt(Math.abs(d))}</span>`}
@@ -241,23 +243,27 @@ function statusOf(ea,eb){if(!ea.r4||!eb.r4)return null;const d=ea.r4-eb.r4,amp=x
   if(da!=null&&da>=500)return["Gestion seule","var(--accent)","var(--accent-soft)"];
   return["Stable","var(--muted)","var(--sunk)"]}
 /* ---------- Dernier test vs précédent (même logique pour les trois tests) ----------
-   Séance la plus récente du type ; chaque nageur présent est comparé à SON test précédent du même type
-   (25 m : même bassin, épreuve par épreuve). Un nageur absent à l'avant-dernière séance est comparé à son dernier test disponible. */
+   Chaque nageur : SON dernier test du type comparé à SON précédent (25 m : même bassin, nage par nage).
+   Seuls les nageurs testés dans les WIN_DAYS jours avant la séance la plus récente du groupe sont affichés :
+   un rattrapage ou l'autre groupe testé un autre jour ne cachent plus les autres. */
+const WIN_DAYS=21;
+function recentOf(ss,rows,has){ // ss : du plus récent au plus ancien
+  const B=ss.find(s=>rows.some(([k])=>has(s.entries?.[k])));if(!B)return null;
+  return{B,list:rows.map(([k,a])=>({k,a,L:ss.find(s=>has(s.entries?.[k]))})).filter(x=>x.L&&(Date.parse(B.date)-Date.parse(x.L.date))/864e5<=WIN_DAYS)}}
 const cmpArrow=(x,y,better)=>{if(x==null||y==null)return"";const d=y-x;if(!d)return'<span class="dlt muted">=</span>';const good=better==="lower"?d<0:d>0;
   return`<span class="dlt" style="color:${good?"var(--good)":"var(--lane)"}">${d>0?"+":"−"}${fmt(Math.abs(d))}</span>`};
 const pillOf=st=>st?`<span class="pill" style="color:${st[1]};background:${st[2]}">${st[0]}</span>`:"";
 function lastPairs(type,rows,has){
-  const ss=T.sessions.filter(s=>s.type===type).sort((a,b)=>b.date.localeCompare(a.date));const B=ss[0];if(!B)return null;
-  const list=[];for(const[k,a]of rows){const eb=B.entries?.[k];if(!eb||!has(eb))continue;
-    const A=ss.find(s=>s.date<B.date&&s.entries?.[k]&&has(s.entries[k]));if(A)list.push({k,a,eb,ea:A.entries[k],A})}
-  return{B,list}}
+  const ss=T.sessions.filter(s=>s.type===type).sort((a,b)=>b.date.localeCompare(a.date)),r=recentOf(ss,rows,has);if(!r)return null;
+  const list=[];for(const{k,a,L}of r.list){const A=ss.find(s=>s.date<L.date&&has(s.entries?.[k]));if(A)list.push({k,a,eb:L.entries[k],ea:A.entries[k],A,L,own:L!==r.B})}
+  return{B:r.B,list}}
 const cmpHead=B=>`<section class="cmp"><h3 class="sh">Dernier test vs précédent <span class="muted" style="font-weight:500;font-size:15px">· ${fmtDate(B.date)} · ${B.course==="LCM"?"50 m":"25 m"}</span></h3>`;
 const cmpNone=`<div class="card empty-state">Aucun nageur de ce groupe n'a encore de test précédent à comparer.</div></section>`;
-const nameCell=x=>`<td class="ev">${esc(x.a.first)} ${esc(x.a.last)}<div class="pc">préc. ${fmtDate(x.A.date)}</div></td>`;
+const nameCell=x=>`<td class="ev">${esc(x.a.first)} ${esc(x.a.last)}<div class="pc">${x.own?"test du "+fmtDate(x.L.date)+" · ":""}préc. ${fmtDate(x.A.date)}</div></td>`;
 function lastBlock(type,rows){
   if(type==="t400")return cmp400(rows);if(type==="t600")return cmp600(rows);return cmp25(rows)}
 function cmp400(rows){
-  const r=lastPairs("t400",rows,e=>[1,2,3,4].some(i=>e["r"+i]));if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
+  const r=lastPairs("t400",rows,e=>e&&[1,2,3,4].some(i=>e["r"+i]));if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
   const amp=e=>e.r1&&e.r4?e.r1-e.r4:null;
   const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Gestion seule","Stable","À revoir"].indexOf(q?.[0]??"");return o(statusOf(x.ea,x.eb))-o(statusOf(y.ea,y.eb))||(x.eb.r4??1e9)-(y.eb.r4??1e9)});
   h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th>Profil</th><th class="r">Dernier 400</th><th class="r">Accélération 1→4</th><th class="r">Paliers</th><th class="r">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
@@ -276,7 +282,7 @@ function status600(ea,eb){if(!ea.t||!eb.t)return null;const d=ea.t-eb.t,sa=sprea
   if(sa!=null&&sb!=null&&sa-sb>=STEP_MIN)return["Plus régulier","var(--accent)","var(--accent-soft)"];
   return["Stable","var(--muted)","var(--sunk)"]}
 function cmp600(rows){
-  const r=lastPairs("t600",rows,e=>e.t||e.s1||e.s2);if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
+  const r=lastPairs("t600",rows,e=>e&&(e.t||e.s1||e.s2));if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
   const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Plus régulier","Stable","À revoir"].indexOf(q?.[0]??"");return o(status600(x.ea,x.eb))-o(status600(y.ea,y.eb))||(x.eb.t??1e9)-(y.eb.t??1e9)});
   h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th>Profil</th><th class="r">Temps 600</th><th class="r">Écart max–min</th><th class="r">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
     list.map(x=>{const{ea,eb}=x,sa=spread600(ea),sb=spread600(eb);
@@ -292,18 +298,18 @@ function cmp600(rows){
 const n25=()=>T25.filter(([st])=>!T.n25||T.n25==="all"||T.n25===st);
 function cmp25(rows){
   const ss=T.sessions.filter(s=>s.type==="s25").sort((a,b)=>b.date.localeCompare(a.date));if(!ss.length)return"";
-  const ks=new Set(rows.map(([k])=>k));let h="";
+  let h="";
   for(const[st,lbl]of n25()){const fe=st+"_eau",fp=st+"_plot",has=e=>e&&(e[fe]||e[fp]);
-    const B=ss.find(s=>Object.entries(s.entries||{}).some(([k,e])=>ks.has(k)&&has(e)));if(!B)continue;
-    const prev=(k,f)=>ss.find(s=>s.date<B.date&&s.course===B.course&&s.entries?.[k]?.[f]);
-    const list=rows.filter(([k])=>has(B.entries?.[k])).map(([k,a])=>{const e=B.entries[k];return{k,a,e,pe:e[fe]?prev(k,fe):null,pp:e[fp]?prev(k,fp):null}})
+    const r=recentOf(ss,rows,has);if(!r)continue;const B=r.B;
+    const prev=(k,L,f)=>ss.find(s=>s.date<L.date&&s.course===L.course&&s.entries?.[k]?.[f]);
+    const list=r.list.map(({k,a,L})=>{const e=L.entries[k];return{k,a,e,L,pe:e[fe]?prev(k,L,fe):null,pp:e[fp]?prev(k,L,fp):null}})
       .sort((x,y)=>(x.e[fp]??x.e[fe]??1e9)-(y.e[fp]??y.e[fe]??1e9));
     const cell=(x,f,ps)=>{const v=x.e[f],pv=ps?.entries[x.k][f];if(!v)return`<td class="r muted">—</td>`;
       return`<td class="r"><span class="time">${fmt(v)}</span>${ps?`<div><span class="muted" style="font-size:11px">${fmt(pv)} · ${fmtDate(ps.date)}</span> ${dSpan(v-pv,true)}</div>`:'<div class="pc">premier test</div>'}</td>`};
     const [le,lp]=st==="BACK"?["Poussée","Départ"]:["Eau","Plot"];
     h+=`<section class="cmp" style="margin-top:14px"><h3 class="sh">${lbl} <span class="muted" style="font-weight:500;font-size:15px">· dernier test ${fmtDate(B.date)} · ${B.course==="LCM"?"50 m":"25 m"} · ${list.length} nageur(s)</span></h3>
       <div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">${le}</th><th class="r">${lp}</th><th class="r">Gain du départ</th></tr></thead><tbody>${
-      list.map(x=>`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}</td>${cell(x,fe,x.pe)}${cell(x,fp,x.pp)}<td class="r">${x.e[fe]&&x.e[fp]?dSpan(x.e[fp]-x.e[fe]):""}</td></tr>`).join("")}</tbody></table></div></section>`}
+      list.map(x=>`<tr><td class="ev">${esc(x.a.first)} ${esc(x.a.last)}${x.L!==B?`<div class="pc">test du ${fmtDate(x.L.date)}${x.L.course!==B.course?" · "+(x.L.course==="LCM"?"50 m":"25 m"):""}</div>`:""}</td>${cell(x,fe,x.pe)}${cell(x,fp,x.pp)}<td class="r">${x.e[fe]&&x.e[fp]?dSpan(x.e[fp]-x.e[fe]):""}</td></tr>`).join("")}</tbody></table></div></section>`}
   if(!h)return"";
   return`<h3 class="sh" style="margin-top:18px">Dernier test vs précédent, par nage</h3>`+h+`<div class="legend">Pour chaque nage : dernière séance où elle a été testée. Sous chaque temps, en petit : temps précédent du nageur sur la même nage, le même départ et le même bassin, sa date et l'écart (vert = plus rapide). Gain du départ = ${"plot − eau"} (dos : départ − poussée). Au chrono manuel, un écart de moins de 0.1–0.2 s n'est pas interprétable.</div>`}
 /* ---------- profil vitesse / endurance ----------
@@ -353,7 +359,7 @@ const PCTIPS={};let pcN=0;
 function profilChart(list){const id="pch"+(++pcN);
   const all=list.flatMap(x=>x.pairs);const xs=all.map(p=>p.vs),ys=all.map(p=>p.ve);
   let x0=Math.min(...xs)-0.04,x1=Math.max(...xs)+0.04,y0=Math.min(...ys)-0.04,y1=Math.max(...ys)+0.04;
-  const W=760,H=430,M={l:54,r:20,t:16,b:44};const X=v=>M.l+(W-M.l-M.r)*(v-x0)/(x1-x0),Y=v=>M.t+(H-M.t-M.b)*(1-(v-y0)/(y1-y0));
+  const W=narrow()?380:760,H=narrow()?400:430,M={l:54,r:20,t:16,b:44};const X=v=>M.l+(W-M.l-M.r)*(v-x0)/(x1-x0),Y=v=>M.t+(H-M.t-M.b)*(1-(v-y0)/(y1-y0));
   let svg=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Carte vitesse et endurance"><defs><clipPath id="${id}c"><rect x="${M.l}" y="${M.t}" width="${W-M.l-M.r}" height="${H-M.t-M.b}"/></clipPath>
     <marker id="${id}a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="var(--fg)" fill-opacity=".6"/></marker></defs>`;
   const step=v=>v<0.4?0.05:0.1;
@@ -379,7 +385,7 @@ function renderResults(v){
   if(T.rtype==="profil"){const h=`<div class="ctl">${modeBar()}<span><label class="l">Test</label><span class="seg" role="group" aria-label="Type de test">${Object.entries(RTYPES).map(([k,l])=>`<button data-rt="${k}" aria-pressed="${T.rtype===k}">${l}</button>`).join("")}</span></span>${groupBar()}</div>`;return renderProfil(v,h)}
   const type=TTYPES[T.rtype]?T.rtype:"t400";
   const ss=T.sessions.filter(s=>s.type===type).sort((a,b)=>b.date.localeCompare(a.date));
-  const rows=testRoster();
+  const rows=testRoster(type);
   let h=`<div class="ctl">${modeBar()}<span><label class="l">Test</label><span class="seg" role="group" aria-label="Type de test">${Object.entries(RTYPES).map(([k,l])=>`<button data-rt="${k}" aria-pressed="${type===k}">${l}</button>`).join("")}</span></span>${groupBar()}${type==="s25"?`<span><label class="l">Nage</label><span class="seg" role="group" aria-label="Nage">${[["all","Toutes"],...T25].map(([k,l])=>`<button data-n25="${k}" aria-pressed="${(T.n25||"all")===k}">${l}</button>`).join("")}</span></span>`:""}</div>`;
   if(!ss.length){v.innerHTML=h+`<div class="card empty-state"><b>Aucune séance ${esc(TTYPES[type])}</b>Passe en mode Saisie pour créer une séance.</div>`;bindTests();return}
   const prevOf=(s,k)=>T.sessions.filter(x=>x.type===type&&x.date<s.date&&x.entries?.[k]).sort((a,b)=>b.date.localeCompare(a.date))[0];
@@ -430,35 +436,40 @@ function renderTests(){
     <button class="btn" id="tNewBtn">Nouvelle séance</button>
     ${cur?`<button class="btn ghost" id="tDel">${T.confirmDel?"Confirmer la suppression":"Supprimer la séance"}</button>${T.confirmDel?`<button class="btn ghost" id="tDelNo">Annuler</button>`:""}`:""}</div>
     <div class="card" id="tNew" hidden style="padding:14px;margin-bottom:14px">
-      <div class="ctl" style="margin:0"><span><label class="l" for="tDate">Date</label><input type="date" id="tDate" value="${today().toISOString().slice(0,10)}" class="tsel"></span>
+      <div class="ctl" style="margin:0"><span><label class="l" for="tDate">Date</label><input type="date" id="tDate" value="${CU.isoDay(today())}" class="tsel"></span>
       <span><label class="l" for="tType">Test</label><select id="tType">${Object.entries(TTYPES).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select></span>
       <span><label class="l" for="tCourse">Bassin</label><select id="tCourse"><option value="SCM">25 m</option><option value="LCM">50 m</option></select></span>
       <span><label class="l" for="tNote">Note</label><input id="tNote" class="tsel" placeholder="ex. après 2 jours de repos" style="width:220px"></span>
       <button class="btn" id="tCreate">Créer</button><button class="btn ghost" id="tCancel">Annuler</button></div><div id="tNewMsg" class="msg"></div></div>`;
   if(!cur){v.innerHTML=h+`<div class="card empty-state"><b>Aucune séance de test</b>Crée une séance (25 m sprint, 4 × 400 NL ou 600 NL régulier), puis saisis les temps nageur par nageur.</div>`+histBlock();bindTests();return}
+  /* Partie saisie : un 400 ou une nage à la fois (par défaut sur téléphone, une ligne courte par nageur), ou tout. */
+  const p4=T.p400??(narrow()?"1":"all"),p25=T.p25??(narrow()?T25[0][0]:"all");
+  const partSeg=(lbl,opts,cur,attr)=>`<span><label class="l">${lbl}</label><span class="seg" role="group" aria-label="${lbl}">${opts.map(([k,l])=>`<button data-${attr}="${k}" aria-pressed="${cur===k}">${l}</button>`).join("")}</span></span>`;
   h+=`<div class="ctl">${groupBar()}
+    ${cur.type==="t400"?partSeg("400",[["all","Tous"],...[1,2,3,4].map(i=>[String(i),"n° "+i])],p4,"p4"):cur.type==="s25"?partSeg("Nage",[["all","Toutes"],...T25],p25,"p25"):""}
     ${cur.type==="t400"?`<label class="mchk"><input type="checkbox" id="tLac"${T.showLac?" checked":""}> FC</label>`:""}
     <span id="tStatus" class="msg" style="margin:0">${esc(T.status)}</span></div>
     ${cur.note?`<p class="muted" style="margin:-4px 0 10px">${esc(cur.note)}</p>`:""}`;
-  const E=cur.entries||{},rows=testRoster();
+  const E=cur.entries||{},rows=testRoster(cur.type);
   const inp=(k,f,ph)=>{const val=E[k]?.[f];const kind=fieldKind(f);return`<input class="tin${kind!=="time"?" small":""}" inputmode="decimal" autocomplete="off" id="ti-${esc(k)}-${f}" data-k="${esc(k)}" data-f="${f}" value="${esc(showField(f,val))}" placeholder="${ph||""}" aria-label="${f}">`};
   let t="";
   if(cur.type==="s25"){
-    t=`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${T25.map(([s,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr>
-      <tr>${T25.map(([s])=>s==="BACK"?`<th class="c sub">Poussée</th><th class="c sub">Départ</th>`:`<th class="c sub">Eau</th><th class="c sub">Plot</th>`).join("")}</tr></thead><tbody>`+
-      rows.map(([k,a])=>`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td>${T25.map(([s])=>`<td>${inp(k,s+"_eau","ss.cc")}</td><td>${inp(k,s+"_plot","ss.cc")}</td>`).join("")}</tr>`).join("")+`</tbody></table>`;
+    const N=p25==="all"?T25:T25.filter(([s])=>s===p25);
+    t=`<table class="tgrid" style="--n:2"><thead><tr><th rowspan="2">Nageur</th>${N.map(([s,l])=>`<th colspan="2" class="c">${l}</th>`).join("")}</tr>
+      <tr>${N.map(([s])=>s==="BACK"?`<th class="c sub">Poussée</th><th class="c sub">Départ</th>`:`<th class="c sub">Eau</th><th class="c sub">Plot</th>`).join("")}</tr></thead><tbody>`+
+      rows.map(([k,a])=>`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td>${N.map(([s])=>`<td>${inp(k,s+"_eau","ss.cc")}</td><td>${inp(k,s+"_plot","ss.cc")}</td>`).join("")}</tr>`).join("")+`</tbody></table>`;
   }else if(cur.type==="t400"){
-    const L=T.showLac;
-    t=`<table class="tgrid"><thead><tr><th rowspan="2">Nageur</th>${[1,2,3,4].map(i=>`<th colspan="${L?3:2}" class="c">400 n° ${i}</th>`).join("")}<th rowspan="2" class="c">Accélération 1→4</th></tr>
-      <tr>${[1,2,3,4].map(()=>`<th class="c sub">Passage 200</th><th class="c sub">Temps 400</th>${L?`<th class="c sub">FC</th>`:""}`).join("")}</tr></thead><tbody>`+
+    const L=T.showLac,R=p4==="all"?[1,2,3,4]:[+p4],acc=R.includes(4);
+    t=`<table class="tgrid" style="--n:${L?3:2}"><thead><tr><th rowspan="2">Nageur</th>${R.map(i=>`<th colspan="${L?3:2}" class="c">400 n° ${i}</th>`).join("")}${acc?`<th rowspan="2" class="c">Accélération 1→4</th>`:""}</tr>
+      <tr>${R.map(()=>`<th class="c sub">Passage 200</th><th class="c sub">Temps 400</th>${L?`<th class="c sub">FC</th>`:""}`).join("")}</tr></thead><tbody>`+
       rows.map(([k,a])=>{const e=E[k]||{};const d=e.r1&&e.r4?e.r4-e.r1:null;
-        return`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td>${[1,2,3,4].map(i=>`<td>${inp(k,"p"+i,"m:ss.cc")}</td><td>${inp(k,"r"+i,"m:ss.cc")}<div class="pc" id="pc-${esc(k)}-${i}">${repCalc(e,i)}</div></td>${L?`<td>${inp(k,"h"+i,"bpm")}</td>`:""}`).join("")}
-        <td class="c" id="d14-${esc(k)}" style="padding-top:10px">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td></tr>`}).join("")+`</tbody></table>`;
+        return`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td>${R.map(i=>`<td>${inp(k,"p"+i,"m:ss.cc")}</td><td>${inp(k,"r"+i,"m:ss.cc")}<div class="pc" id="pc-${esc(k)}-${i}">${repCalc(e,i)}</div></td>${L?`<td>${inp(k,"h"+i,"bpm")}</td>`:""}`).join("")}
+        ${acc?`<td class="c calc" id="d14-${esc(k)}">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td>`:""}</tr>`}).join("")+`</tbody></table>`;
   }else{
-    t=`<table class="tgrid"><thead><tr><th>Nageur</th><th class="c">Passage 200</th><th class="c">Passage 400</th><th class="c">Temps 600</th><th class="c">Les trois 200</th><th class="c">Écart max–min</th></tr></thead><tbody>`+
+    t=`<table class="tgrid" style="--n:3"><thead><tr><th>Nageur</th><th class="c">Passage 200</th><th class="c">Passage 400</th><th class="c">Temps 600</th><th class="c">Les trois 200</th><th class="c">Écart max–min</th></tr></thead><tbody>`+
       rows.map(([k,a])=>{const e=E[k]||{};
         return`<tr><td class="nm">${esc(a.first)} ${esc(a.last)}</td><td>${inp(k,"s1","m:ss.cc")}</td><td>${inp(k,"s2","m:ss.cc")}</td><td>${inp(k,"t","m:ss.cc")}</td>
-        <td class="c" id="l6-${esc(k)}" style="padding-top:10px;white-space:nowrap">${e.s1||e.s2||e.t?lapsHtml(e):""}</td><td class="c" id="sp-${esc(k)}" style="padding-top:10px">${spreadSpan(spread600(e))}</td></tr>`}).join("")+`</tbody></table>`;
+        <td class="c calc wide" id="l6-${esc(k)}">${e.s1||e.s2||e.t?lapsHtml(e):""}</td><td class="c calc" id="sp-${esc(k)}">${spreadSpan(spread600(e))}</td></tr>`}).join("")+`</tbody></table>`;
   }
   h+=`<div class="card tblwrap">${t}</div><div class="legend">Saisie : 13.45 · 1:05.30 · 4:32.1 ou 4.32.10. Chaque valeur est enregistrée dès que tu quittes la case (Tab ou Entrée). Case vide = pas de mesure.</div>`;
   v.innerHTML=h+histBlock();bindTests();
@@ -473,14 +484,23 @@ function histBlock(){
   const best=(list,f)=>{const v=list.map(s=>s.entries[k][f]).filter(x=>x);return v.length?Math.min(...v):null};
   const cell=(v,b)=>v?`<td class="r${v===b?" pbc":""}">${fmt(v)}</td>`:`<td class="r muted">—</td>`;
   if(s25.length){const cols=T25.flatMap(([s,l])=>[[s+"_eau",l+(s==="BACK"?" poussée":" eau")],[s+"_plot",l+(s==="BACK"?" départ":" plot")]]);
-    h+=`<h4 class="sh" style="font-size:16px;margin:12px 0 6px">25 m sprint</h4><div class="card tblwrap"><table><thead><tr><th>Date</th>${cols.map(([,l])=>`<th class="r">${l}</th>`).join("")}</tr></thead><tbody>${
+    h+=`<h4 class="sh" style="font-size:16px;margin:12px 0 6px">25 m sprint</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th>${cols.map(([,l])=>`<th class="r">${l}</th>`).join("")}</tr></thead><tbody>${
       s25.slice().reverse().map(s=>`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${cols.map(([f])=>cell(s.entries[k][f],best(s25.filter(x=>x.course===s.course),f))).join("")}</tr>`).join("")}</tbody></table></div>`}
-  if(s4.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">4 × 400 NL</h4><div class="card tblwrap"><table><thead><tr><th>Date</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}</tr></thead><tbody>${
-      s4.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${[1,2,3,4].map(i=>`<td class="r">${e["r"+i]?fmt(e["r"+i]):"—"}${half400(e,i)?`<div class="pc">${half400(e,i)}</div>`:""}${e["l"+i]!=null?` <span class="muted">· ${e["l"+i]} mmol</span>`:""}${e["h"+i]!=null?` <span class="muted">· ${e["h"+i]}</span>`:""}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>`}
-  if(s1.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">600 NL régulier</h4><div class="card tblwrap"><table><thead><tr><th>Date</th><th class="r">Les trois 200</th><th class="r">Écart max–min</th><th class="r">Temps 600</th></tr></thead><tbody>${
+  if(s4.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">4 × 400 NL</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}</tr></thead><tbody>${
+      s4.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td>${[1,2,3,4].map(i=>`<td class="r">${e["r"+i]?fmt(e["r"+i]):"—"}${half400(e,i)?`<div class="pc">${half400(e,i)}</div>`:""}${e["l"+i]!=null?` <span class="muted">· ${e["l"+i]} mmol</span>`:""}${e["h"+i]!=null?` <span class="muted">· ${e["h"+i]} bpm</span>`:""}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>`}
+  if(s1.length){h+=`<h4 class="sh" style="font-size:16px;margin:16px 0 6px">600 NL régulier</h4><div class="card tblwrap"><table class="rtab"><thead><tr><th>Date</th><th class="r">Les trois 200</th><th class="r">Écart max–min</th><th class="r">Temps 600</th></tr></thead><tbody>${
       s1.slice().reverse().map(s=>{const e=s.entries[k];return`<tr><td>${fmtDate(s.date)} <span class="muted">${s.course==="LCM"?"50 m":"25 m"}</span></td><td class="r">${lapsHtml(e)}</td><td class="r">${spreadSpan(spread600(e))}</td><td class="r">${e.t?fmt(e.t):"—"}</td></tr>`}).join("")}</tbody></table></div>`}
   return h+`<div class="legend">En vert : meilleur temps du nageur sur ce test (25 m : comparé dans le même bassin).</div></section>`;
 }
+/* Téléphone : chaque ligne de tableau devient une fiche (CSS) ; chaque case reçoit le titre de sa colonne dans data-l.
+   Colonnes groupées (400 n° 1, Pap…) : le nom du groupe n'est écrit que sur la première case du groupe. */
+function labelCells(root){root.querySelectorAll("table.rtab,table.tgrid").forEach(t=>{const g=[];
+  [...(t.tHead?.rows||[])].forEach((r,ri)=>{let c=0;for(const th of r.cells){while(g[ri]?.[c]!=null)c++;
+    for(let i=0;i<th.colSpan;i++)for(let j=0;j<th.rowSpan;j++)(g[ri+j]??=[])[c+i]=th.textContent.trim();c+=th.colSpan}});
+  /* Saisie d'un seul 400 ou d'une seule nage : le sélecteur la nomme déjà. Sinon le groupe sur sa propre ligne, les cases voisines alignées. */
+  const top=g[0]||[],sub=g.at(-1)||[],one=t.classList.contains("tgrid")&&new Set(top.filter((x,i)=>x!==sub[i])).size<2;
+  const lab=sub.map((x,i)=>top[i]===x||one?x:(top[i]!==top[i-1]?top[i]:"")+"\n"+x);
+  for(const tr of t.tBodies[0]?.rows||[]){let c=0;for(const td of tr.cells){td.dataset.l=lab[c]||"";c+=td.colSpan}}})}
 function bindTests(){
   const v=$("viewTests");
   $("tSel")?.addEventListener("change",e=>{T.cur=e.target.value;T.confirmDel=false;saveT();renderTests()});
@@ -488,12 +508,15 @@ function bindTests(){
   v.querySelectorAll("[data-rt]").forEach(b=>b.onclick=()=>{T.rtype=b.dataset.rt;saveT();renderTests()});
   v.querySelectorAll("[data-n25]").forEach(b=>b.onclick=()=>{T.n25=b.dataset.n25;saveT();renderTests()});
   v.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{T.group=b.dataset.tg;saveT();renderTests()});
+  v.querySelectorAll("[data-p4]").forEach(b=>b.onclick=()=>{T.p400=b.dataset.p4;saveT();renderTests()});
+  v.querySelectorAll("[data-p25]").forEach(b=>b.onclick=()=>{T.p25=b.dataset.p25;saveT();renderTests()});
+  labelCells(v);
   if(!$("tNewBtn"))return;
   $("tNewBtn").onclick=()=>{$("tNew").hidden=false;$("tDate").focus()};
   $("tCancel").onclick=()=>{$("tNew").hidden=true};
   $("tCreate").onclick=async()=>{const date=$("tDate").value,type=$("tType").value,course=$("tCourse").value,note=$("tNote").value.trim();
     if(!date){$("tNewMsg").textContent="Choisis une date.";return}const id=date+"__"+type;
-    if(T.sessions.find(s=>s.id===id)){T.cur=id;saveT();renderTests();return}
+    if(T.sessions.find(s=>s.id===id)){T.cur=id;saveT();T.status="Cette séance existait déjà : ouverte telle quelle (bassin et note inchangés).";renderTests();return}
     try{$("tCreate").disabled=true;await S.db.collection("tests").doc(id).set({date,type,course,note,entries:{}});T.cur=id;saveT();renderTests()}
     catch(err){$("tNewMsg").className="msg err";$("tNewMsg").textContent="Création refusée ("+(err.code||"erreur")+").";$("tCreate").disabled=false}};
   if($("tDel"))$("tDel").onclick=async()=>{if(!T.confirmDel){T.confirmDel=true;renderTests();return}
