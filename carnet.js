@@ -186,7 +186,8 @@ function segs(e,P){let pd=0,pt=0;return P.filter(([,f])=>e[f]).map(([d,f])=>{con
 const segs600=e=>segs(e,P600);
 /* 4 × 400 : passages du 400 n° i. Le 100 le plus rapide et le plus lent parmi les 100 chronométrés (au moins deux). */
 const P400=i=>[[100,"a"+i],[200,"p"+i],[300,"b"+i],[400,"r"+i]];
-function range100(e,i){const v=segs(e,P400(i)).filter(g=>g.d===100).map(g=>g.t);return v.length>1?`100 rapide ${fmt(Math.min(...v))}<br>100 lent ${fmt(Math.max(...v))}`:""}
+function fast100(e,i){const v=segs(e,P400(i)).filter(g=>g.d===100).map(g=>g.t);return v.length>1?[Math.min(...v),Math.max(...v)]:null}
+function range100(e,i){const f=fast100(e,i);return f?`100 rapide ${fmt(f[0])}<br>100 lent ${fmt(f[1])}`:""}
 function done600(e){const p=P600.filter(([,f])=>e[f]).at(-1);return p?{d:p[0],t:e[p[1]]}:null}
 /* Écart max–min des tranches si elles ont toutes la même longueur (les 100, sinon les 200). */
 function spreadSeg(e){const g=segs600(e);return g.length>1&&g.every(x=>x.d===g[0].d)?{d:g[0].d,v:Math.max(...g.map(x=>x.t))-Math.min(...g.map(x=>x.t))}:null}
@@ -248,7 +249,6 @@ const modeBar=()=>`<span class="seg" role="group" aria-label="Mode"><button data
 const groupBar=()=>`<span><label class="l">Groupe</label><span class="seg" role="group" aria-label="Groupe">${[["all","Tous"],[ELITE,ELITE],[ESPOIR,ESPOIR]].map(([k,l])=>`<button data-tg="${k}" aria-pressed="${T.group===k}">${l}</button>`).join("")}</span></span>`;
 /* Indicateurs du 4 × 400 progressif : dernier 400 (capacité), accélération 1→4 (étagement), paliers (régularité). */
 const STEP_MIN=100;
-const mean4=e=>[1,2,3,4].every(i=>e?.["r"+i])?(e.r1+e.r2+e.r3+e.r4)/4:null;
 const avgOf=a=>{a=a.filter(x=>x!=null);return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null}; // 1 s : en dessous, deux 400 sont considérés comme nagés à la même allure
 function paliers(e){if(![1,2,3,4].every(i=>e["r"+i]))return null;return[1,2,3].filter(i=>e["r"+i]-e["r"+(i+1)]>=STEP_MIN).length}
 function palierSpan(e){const n=paliers(e);if(n==null)return'<span class="muted">—</span>';return`<span class="dlt" style="color:${n===3?"var(--good)":"var(--lane)"}">${n}/3</span>`}
@@ -259,7 +259,7 @@ function profileSvg(a,b){const vals=[...a,...b].filter(Boolean);if(vals.length<2
   return`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profil des temps">${line(a,"var(--muted)",true)}${line(b,"var(--accent)")}</svg>`}
 function statusOf(ea,eb){if(!ea.r4||!eb.r4)return null;const d=ea.r4-eb.r4,amp=x=>x.r1&&x.r4?x.r1-x.r4:null,da=amp(eb)!=null&&amp(ea)!=null?amp(eb)-amp(ea):null;
   if(d>=STEP_MIN)return["Progrès","var(--good)","var(--good-soft)"];
-  if(d<=-STEP_MIN)return["À revoir","var(--lane)","var(--sunk)"];
+  if(d<=-STEP_MIN)return["À améliorer","var(--lane)","var(--sunk)"];
   if(da!=null&&da>=500)return["Gestion seule","var(--accent)","var(--accent-soft)"];
   return["Stable","var(--muted)","var(--sunk)"]}
 /* ---------- Dernier test vs précédent (même logique pour les trois tests) ----------
@@ -284,26 +284,25 @@ function lastBlock(type,rows){
   if(type==="t400")return cmp400(rows);if(type==="t600")return cmp600(rows);return cmp25(rows)}
 function cmp400(rows){
   const r=lastPairs("t400",rows,e=>e&&[1,2,3,4].some(i=>e["r"+i]));if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone;
-  const amp=e=>e.r1&&e.r4?e.r1-e.r4:null;
-  const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Gestion seule","Stable","À revoir"].indexOf(q?.[0]??"");return o(statusOf(x.ea,x.eb))-o(statusOf(y.ea,y.eb))||(x.eb.r4??1e9)-(y.eb.r4??1e9)});
-  h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="xh">Profil</th><th class="r">Dernier 400</th><th class="r x">Accélération 1→4</th><th class="r x">Paliers</th><th class="r x">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
-    list.map(x=>{const{ea,eb}=x,pa=paliers(ea),pb=paliers(eb);
-      return`<tr>${nameCell(x)}<td>${profileSvg([1,2,3,4].map(i=>ea["r"+i]),[1,2,3,4].map(i=>eb["r"+i]))}</td>
-      <td class="r"><span class="muted dsk">${ea.r4?fmt(ea.r4):"—"} →</span> <span class="time">${eb.r4?fmt(eb.r4):"—"}</span><div>${cmpArrow(ea.r4,eb.r4,"lower")}</div></td>
-      <td class="r"><span class="muted">${amp(ea)!=null?fmt(Math.abs(amp(ea)))+(amp(ea)<0?" ▲":""):"—"} →</span> ${amp(eb)!=null?fmt(Math.abs(amp(eb)))+(amp(eb)<0?" ▲":""):"—"}<div>${cmpArrow(amp(ea),amp(eb),"higher")}</div></td>
-      <td class="r"><span class="muted">${pa??"—"}/3 →</span> ${pb??"—"}/3</td>
-      <td class="r"><span class="muted">${mean4(ea)?pace100(mean4(ea),400):"—"} →</span> <span class="time">${mean4(eb)?pace100(mean4(eb),400):"—"}</span><div>${mean4(ea)&&mean4(eb)?cmpArrow(Math.round(mean4(ea)/4),Math.round(mean4(eb)/4),"lower"):""}</div></td>
-      <td>${pillOf(statusOf(ea,eb))}</td></tr>`}).join("")}</tbody></table></div>
-    <div class="legend"><b>Progrès</b> : dernier 400 plus rapide d'au moins 1 s · <b>Gestion seule</b> : stable, mais mieux étagé · <b>À revoir</b> : plus lent d'au moins 1 s.</div></section>`;
+  const amp=e=>e.r1&&e.r4?e.r1-e.r4:null,ampTxt=e=>amp(e)==null?"—":(amp(e)<0?"▲ ":"")+fmt(Math.abs(amp(e))),day=d=>fmtDate(d).slice(0,5);
+  const list=r.list.sort((x,y)=>{const o=q=>(["Progrès","Gestion seule","Stable","À améliorer"].indexOf(q?.[0])+5)%5;   // sans statut (400 n° 4 manquant) : à la fin
+   return o(statusOf(x.ea,x.eb))-o(statusOf(y.ea,y.eb))||(x.eb.r4??1e9)-(y.eb.r4??1e9)});
+  const cell=(f,g)=>`<td class="r"><div class="l0 time">${f(x0.eb)}</div><div class="l b">${g(x0.eb)}</div><div class="l0 prev">${f(x0.ea)}</div><div class="l prev">${g(x0.ea)}</div></td>`;
+  let x0;const t=i=>e=>e["r"+i]?fmt(e["r"+i]):"—",pc=i=>e=>e["r"+i]?pace100(e["r"+i],400):"";
+  h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="r">400 n° 1</th><th class="r">1→4 · paliers</th><th class="r">400 n° 4</th></tr></thead><tbody>${
+    list.map(x=>{x0=x;
+      return`<tr><td class="ev"><div class="l0">${esc(shortName(x.a))}</div><div class="l b">${day(x.L.date)}</div><div class="l0 prev">${day(x.A.date)}</div><div class="l">${pillOf(statusOf(x.ea,x.eb))}</div></td>
+      ${cell(t(1),pc(1))}${cell(ampTxt,e=>{const n=paliers(e);return n==null?"—":n+"/3"})}${cell(t(4),pc(4))}</tr>`}).join("")}</tbody></table></div>
+    <div class="legend">En gras : dernier test ; en gris : le précédent. <b>Progrès</b> : 400 n° 4 plus rapide d'au moins 1 s · <b>Gestion seule</b> : stable, mais mieux étagé · <b>À améliorer</b> : plus lent d'au moins 1 s.</div></section>`;
   return h}
 function status600(ea,eb){if(!ea.t||!eb.t)return null;const d=ea.t-eb.t,sa=spread600(ea),sb=spread600(eb);
   if(d>=STEP_MIN)return["Progrès","var(--good)","var(--good-soft)"];
-  if(d<=-STEP_MIN)return["À revoir","var(--lane)","var(--sunk)"];
+  if(d<=-STEP_MIN)return["À améliorer","var(--lane)","var(--sunk)"];
   if(sa!=null&&sb!=null&&sa-sb>=STEP_MIN)return["Plus régulier","var(--accent)","var(--accent-soft)"];
   return["Stable","var(--muted)","var(--sunk)"]}
 function cmp600(rows){
   const r=lastPairs("t600",rows,e=>e?.t);if(!r)return"";let h=cmpHead(r.B);if(!r.list.length)return h+cmpNone; // test non terminé (sans temps du 600) : jamais comparé
-  const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Plus régulier","Stable","À revoir"].indexOf(q?.[0]??"");return o(status600(x.ea,x.eb))-o(status600(y.ea,y.eb))||(x.eb.t??1e9)-(y.eb.t??1e9)});
+  const list=r.list.sort((x,y)=>{const o=q=>["Progrès","Plus régulier","Stable","À améliorer"].indexOf(q?.[0]??"");return o(status600(x.ea,x.eb))-o(status600(y.ea,y.eb))||(x.eb.t??1e9)-(y.eb.t??1e9)});
   h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th><th class="xh">Profil</th><th class="r">Temps 600</th><th class="r x">Écart max–min</th><th class="r x">Allure moy. /100</th><th>Statut</th></tr></thead><tbody>${
     list.map(x=>{const{ea,eb}=x,sa=spread600(ea),sb=spread600(eb);
       return`<tr>${nameCell(x)}<td>${profileSvg(laps600(ea),laps600(eb))}</td>
@@ -311,7 +310,7 @@ function cmp600(rows){
       <td class="r"><span class="muted">${sa!=null?fmt(sa):"—"} →</span> ${sb!=null?fmt(sb):"—"}<div>${cmpArrow(sa,sb,"lower")}</div></td>
       <td class="r"><span class="muted">${ea.t?pace100(ea.t,600):"—"} →</span> <span class="time">${eb.t?pace100(eb.t,600):"—"}</span><div>${ea.t&&eb.t?cmpArrow(Math.round(ea.t/6),Math.round(eb.t/6),"lower"):""}</div></td>
       <td>${pillOf(status600(ea,eb))}</td></tr>`}).join("")}</tbody></table></div>
-    <div class="legend"><b>Progrès</b> : 600 plus rapide d'au moins 1 s · <b>Plus régulier</b> : stable, écart réduit · <b>À revoir</b> : plus lent d'au moins 1 s.</div></section>`;
+    <div class="legend"><b>Progrès</b> : 600 plus rapide d'au moins 1 s · <b>Plus régulier</b> : stable, écart réduit · <b>À améliorer</b> : plus lent d'au moins 1 s.</div></section>`;
   return h}
 /* 25 m : comparaison nage par nage. Pour chaque nage, dernière séance où elle a été testée ;
    chaque nageur est comparé à son temps précédent sur la même nage, le même départ et le même bassin. */
@@ -418,13 +417,17 @@ function renderResults(v){
     if(!present.length){h+=`<div class="card empty-state">Aucun résultat pour ce groupe.</div></section>`;continue}
     if(type==="t400"){
       const list=present.map(([k,a])=>({k,a,e:E[k]})).sort((x,y)=>(x.e.r4??1e9)-(y.e.r4??1e9));
-      const avg=i=>{const v=list.map(x=>x.e["r"+i]).filter(Boolean);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null};
-      const ga=[1,2,3,4].map(avg);
-      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}<th class="r x">Accélération 1→4</th><th class="r x">Paliers</th><th class="r x">Allure moy. /100</th></tr></thead><tbody>${
-        list.map(({k,a,e})=>`<tr><td class="ev">${esc(shortName(a))}</td>${[1,2,3,4].map(i=>{const t=e["r"+i],pr=e["r"+(i-1)];
-            return`<td class="r"><span class="time">${t?fmt(t):"—"}</span>${i>1&&t&&pr?`<div>${stepSpan(pr,t,true)}</div>`:""}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${range100(e,i)?`<div class="pc">${range100(e,i)}</div>`:half400(e,i)?`<div class="pc dsk">${half400(e,i)}</div>`:""}${e["l"+i]!=null?`<div class="pc">${e["l"+i]} mmol${e["h"+i]!=null?" · "+e["h"+i]:""}</div>`:e["h"+i]!=null?`<div class="pc">${e["h"+i]} bpm</div>`:""}</td>`}).join("")}
-            <td class="r">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td><td class="r">${palierSpan(e)}</td><td class="r time">${mean4(e)?pace100(mean4(e),400):"—"}</td></tr>`).join("")}
-        <tr class="foot"><td>Moyenne du groupe</td>${ga.map((t,i)=>`<td class="r">${t?fmt(t):"—"}<div class="pc">${t?pace100(t,400)+" /100":""}</div>${i&&t&&ga[i-1]?`<div>${stepSpan(ga[i-1],t,true)}</div>`:""}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td><td class="r">${(()=>{const m=avgOf(list.map(x=>mean4(x.e)));return m?pace100(m,400):"—"})()}</td></tr></tbody></table></div>`;
+      const avg=i=>avgOf(list.map(x=>x.e["r"+i])),ga=[1,2,3,4].map(avg);
+      const has100=list.some(x=>[1,2,3,4].some(i=>fast100(x.e,i))),hasFC=list.some(x=>[1,2,3,4].some(i=>x.e["h"+i]!=null||x.e["l"+i]!=null));
+      /* Une ligne par mesure, même hauteur partout : titres sous le nom, valeurs alignées dans chaque 400. */
+      const L=[["Différence",(e,i)=>i>1&&e["r"+i]&&e["r"+(i-1)]?stepSpan(e["r"+(i-1)],e["r"+i],true):""],["Allure /100",(e,i)=>e["r"+i]?pace100(e["r"+i],400):""],
+        ...(has100?[["100 rapide",(e,i)=>fast100(e,i)?fmt(fast100(e,i)[0]):""],["100 lent",(e,i)=>fast100(e,i)?fmt(fast100(e,i)[1]):""]]:[]),
+        ...(hasFC?[["FC",(e,i)=>[e["l"+i]!=null?e["l"+i]+" mmol":"",e["h"+i]??""].filter(v=>v!=="").join(" · ")]]:[])];
+      const lines=(e,i,n)=>L.slice(0,n).map(([,f])=>`<div class="l">${f(e,i)||"&nbsp;"}</div>`).join("");
+      h+=`<div class="card tblwrap"><table class="rtab"><thead><tr><th>Nageur</th>${[1,2,3,4].map(i=>`<th class="r">400 n° ${i}</th>`).join("")}<th class="r x">Accélération 1→4</th><th class="r x">Paliers</th></tr></thead><tbody>${
+        list.map(({a,e})=>`<tr><td class="ev"><div class="l0">${esc(shortName(a))}</div>${L.map(([l])=>`<div class="l muted">${l}</div>`).join("")}</td>${[1,2,3,4].map(i=>`<td class="r"><div class="l0 time">${e["r"+i]?fmt(e["r"+i]):"—"}</div>${lines(e,i,L.length)}</td>`).join("")}
+          <td class="r">${e.r1&&e.r4?stepSpan(e.r1,e.r4):""}</td><td class="r">${palierSpan(e)}</td></tr>`).join("")}
+        <tr class="foot"><td><div class="l0">Moyenne</div>${L.slice(0,2).map(([l])=>`<div class="l muted">${l}</div>`).join("")}</td>${ga.map((t,i)=>`<td class="r"><div class="l0">${t?fmt(t):"—"}</div>${lines(Object.fromEntries(ga.map((v,j)=>["r"+(j+1),v])),i+1,2)}</td>`).join("")}<td class="r">${ga[0]&&ga[3]?stepSpan(ga[0],ga[3]):""}</td><td></td></tr></tbody></table></div>`;
     }else if(type==="t600"){
       const list=present.map(([k,a])=>({k,a,e:E[k],sp:spread600(E[k])})).sort((x,y)=>(x.sp??1e6+(spreadSeg(x.e)?.v??1e5))-(y.sp??1e6+(spreadSeg(y.e)?.v??1e5)));
       const timeCell=d=>d?`<span class="time">${fmt(d.t)}</span>${d.d<600?`<div class="pc">sur ${d.d} m</div>`:""}`:"—";

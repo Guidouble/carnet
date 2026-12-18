@@ -23,10 +23,10 @@ test("parseTime / parseField : formats acceptés, clavier décimal du téléphon
 test("4 × 400 : paliers et statut ; 600 : statut",()=>{
   assert.equal(C.paliers(FULL),3);assert.equal(C.paliers({...FULL,r3:27750}),2,"0.50 s de mieux ne compte pas");assert.equal(C.paliers({r1:1}),null);
   const st=(a,b)=>C.statusOf(a,b)?.[0];
-  assert.equal(st(FULL,{...FULL,r4:26900}),"Progrès");assert.equal(st(FULL,{...FULL,r4:27100}),"À revoir");
+  assert.equal(st(FULL,{...FULL,r4:26900}),"Progrès");assert.equal(st(FULL,{...FULL,r4:27100}),"À améliorer");
   assert.equal(st(FULL,{...FULL,r1:28600,r4:27050}),"Gestion seule");assert.equal(st(FULL,{...FULL,r1:28400,r4:27050}),"Stable","4.50 s d’accélération en plus : sous le seuil de 5 s");assert.equal(st(FULL,{...FULL,r4:27050}),"Stable");
   const s6=(a,b)=>C.status600(a,b)?.[0],A={s1:13500,s2:27300,t:41200};
-  assert.equal(s6(A,{...A,t:41000}),"Progrès");assert.equal(s6(A,{...A,t:41300}),"À revoir");
+  assert.equal(s6(A,{...A,t:41000}),"Progrès");assert.equal(s6(A,{...A,t:41300}),"À améliorer");
   assert.equal(s6({s1:13000,s2:27000,t:41200},{s1:13600,s2:27400,t:41200}),"Plus régulier")});
 
 test("Dernier test vs précédent : un rattrapage ne cache plus les autres nageurs",()=>{
