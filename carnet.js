@@ -1050,3 +1050,5 @@ try{const v0=sessionStorage.getItem("ct-view");if(v0&&v0!=="comp"&&["ath","tests
 /* Tests inaccessible à un entraîneur, même si l'état enregistré de l'interface pointe dessus. */
 if(!isAdmin()&&S.view==="tests")setView("ath");
 if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* Copie locale (meilleurs temps, fiches, tests) protégée : le navigateur ne la vide pas quand l'appareil manque de place. */
+try{navigator.storage?.persist?.().catch(()=>{})}catch(e){}

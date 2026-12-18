@@ -178,6 +178,14 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - Tests : `tests/onglet-tests.test.js` (lecture des temps, paliers, statuts, rattrapage, autre groupe testé plus tard, 25 m, ordre des groupes, profil ; 4 échouaient avant) ; `tests/v40.e2e.test.js` : Tests à 390 px sans défilement de côté, en saisie et dans les quatre résultats. 95 tests, tous verts.
 - Non vérifié : un vrai téléphone (Chromium à 390 px seulement) ; sur des nageurs aux valeurs proches, les prénoms du graphique du profil peuvent se chevaucher.
 
+## v62 — Sans réseau au bord du bassin
+
+- Déjà vrai avant : hors ligne complet, l'appli s'ouvre depuis la copie de l'appareil, onglet Nageur compris (meilleurs temps, fiches).
+- **Réseau faible** : le service worker n'attend plus le réseau plus de 2,5 s par fichier ; passé ce délai, il sert la copie en cache et finit le téléchargement en arrière-plan. Avant, avec un réseau qui répond au bout de 20 s, l'appli ne s'ouvrait pas.
+- **Police Barlow** chargée sans bloquer le démarrage (avant, une police Google lente retenait toute l'appli).
+- **Copie locale protégée** (`navigator.storage.persist()`) : le navigateur ne la vide pas quand l'appareil manque de place.
+- Test : `tests/hors-ligne.e2e.test.js` (hors ligne, réseau à 15 s par fichier, police bloquée 30 s) ; il échoue sur la v61.
+
 ## v61 — 4 × 400 : tableaux alignés, comparaison en 4 colonnes
 
 - **Séance** : titres sous le nom (Différence, Allure /100, 100 rapide, 100 lent, FC), valeurs seules dans chaque 400, une ligne par mesure à la même hauteur : plus de décalage du 400 n° 1. Lignes 100 rapide / lent et FC seulement si la séance en a. Colonne « Allure moy. /100 » (moyenne des quatre 400) retirée.
