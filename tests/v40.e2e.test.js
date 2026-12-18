@@ -103,7 +103,8 @@ test("v40 multi-entraîneurs",{skip:!chromium?"Playwright absent":!v39dir?"git a
       assert.equal(await shown("#viewTests .tgrid"),8,"deux tableaux par 400, empilés");
       await A.click('[data-tm="results"]');
       for(const rt of["t400","t600","s25","profil"]){await A.click(`[data-rt="${rt}"]`);await A.waitForTimeout(150);assert.equal(await side(),0,"résultats "+rt);
-        if(rt==="t400"){assert.ok(await shown("#viewTests .rtab tr.det")>0,"accélération, paliers, allure sous le nageur");assert.equal(await shown("#viewTests .rtab td.x"),0)}}
+        if(rt==="t400"){assert.ok(await shown("#viewTests .rtab tr.det")>0,"accélération, paliers sous le nageur");
+          assert.ok(await A.evaluate(()=>[...document.querySelectorAll("#viewTests section:not(.cmp) .rtab tbody tr:not(.det)")].every(tr=>{const n=[...tr.children].slice(0,5).map(td=>td.querySelectorAll(".l").length);return n[0]>0&&n.every(x=>x===n[0])})),"titres sous le nom et valeurs de chaque 400 sur les mêmes lignes");assert.equal(await shown("#viewTests .rtab td.x"),0)}}
       await shot(A,"0-admin-tests-telephone");
       await A.click('[data-tm="entry"]');await A.click('[data-p4="1"]');await A.evaluate(()=>{T.p400=undefined;saveT()});
       await A.setViewportSize({width:1280,height:900});await tab(A,"tabTests");

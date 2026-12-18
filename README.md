@@ -178,6 +178,12 @@ Une seule appli et un seul Google Sheet, avec une clé par entraîneur. L'admin 
 - Tests : `tests/onglet-tests.test.js` (lecture des temps, paliers, statuts, rattrapage, autre groupe testé plus tard, 25 m, ordre des groupes, profil ; 4 échouaient avant) ; `tests/v40.e2e.test.js` : Tests à 390 px sans défilement de côté, en saisie et dans les quatre résultats. 95 tests, tous verts.
 - Non vérifié : un vrai téléphone (Chromium à 390 px seulement) ; sur des nageurs aux valeurs proches, les prénoms du graphique du profil peuvent se chevaucher.
 
+## v61 — 4 × 400 : tableaux alignés, comparaison en 4 colonnes
+
+- **Séance** : titres sous le nom (Différence, Allure /100, 100 rapide, 100 lent, FC), valeurs seules dans chaque 400, une ligne par mesure à la même hauteur : plus de décalage du 400 n° 1. Lignes 100 rapide / lent et FC seulement si la séance en a. Colonne « Allure moy. /100 » (moyenne des quatre 400) retirée.
+- **Dernier test vs précédent** : quatre colonnes (nageur, date et statut · 400 n° 1 · 1→4 et paliers · 400 n° 4), dernier test en gras noir, précédent en gris clair dessous. « À revoir » devient « À améliorer » (4 × 400 et 600) ; un nageur sans statut passe en fin de liste.
+- Téléphone : marges des cellules réduites (3 px) pour que cinq colonnes tiennent à 390 px.
+
 ## v60 — 4 × 400 aux 100 m, écritures groupées dans le Sheet
 
 - **4 × 400, résultats** : sous chaque 400, l'allure moyenne /100 est affichée aussi sur téléphone ; en dessous, le 100 le plus rapide et le plus lent (« 100 rapide », « 100 lent ») dès qu'au moins deux 100 ont été chronométrés. Le ▼/▲ de progression passe juste sous le temps, aligné d'un 400 à l'autre.
